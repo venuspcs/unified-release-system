@@ -1,6 +1,6 @@
 {
   "schema": "unified-release-catalog/1",
-  "generated_at": "2026-12-26T10:46:49-06:00",
+  "generated_at": "2026-12-26T11:59:12-06:00",
   "publisher": "VeteranPrepper",
   "why_its_free": "https://www.veteranprepper.org/p/why-its-free.html",
   "signature": {
@@ -86,35 +86,35 @@
       "platforms": [
         "linux"
       ],
-      "version": "1.0.1",
+      "version": "1.0.2",
       "repo": "https://github.com/venuspcs/cyberdeck-app-store",
       "homepage": "https://www.veteranprepper.org/p/cyberdeck-os.html",
-      "download_url": "https://github.com/venuspcs/cyberdeck-app-store/releases/download/v1.0.1/cyberdeck-app-store_1.0.1_all.deb",
-      "install_method": "sudo apt install ./cyberdeck-app-store_1.0.1_all.deb",
+      "download_url": "https://github.com/venuspcs/cyberdeck-app-store/releases/download/v1.0.2/cyberdeck-app-store_1.0.2_all.deb",
+      "install_method": "sudo apt install ./cyberdeck-app-store_1.0.2_all.deb",
       "update_check": {
         "method": "github-release",
         "repo": "venuspcs/cyberdeck-app-store",
-        "latest_version": "1.0.1"
+        "latest_version": "1.0.2"
       },
-      "sha256": "dcd6b579fce4d9691eba7c618d90e1ac1407aaf6dfa95e70997e368cc0f24a9e",
+      "sha256": "9ad4950af4dc1c86c31924bb10009ad4819f655002cd26ce8fc4e5668bd38da8",
       "artifacts": [
         {
-          "name": "cyberdeck-app-store_1.0.1_all.deb",
+          "name": "cyberdeck-app-store_1.0.2_all.deb",
           "platform": "linux",
           "arch": "all",
           "format": "deb",
-          "url": "https://github.com/venuspcs/cyberdeck-app-store/releases/download/v1.0.1/cyberdeck-app-store_1.0.1_all.deb",
-          "sha256": "dcd6b579fce4d9691eba7c618d90e1ac1407aaf6dfa95e70997e368cc0f24a9e",
-          "size": 99420
+          "url": "https://github.com/venuspcs/cyberdeck-app-store/releases/download/v1.0.2/cyberdeck-app-store_1.0.2_all.deb",
+          "sha256": "9ad4950af4dc1c86c31924bb10009ad4819f655002cd26ce8fc4e5668bd38da8",
+          "size": 109548
         },
         {
-          "name": "cyberdeck-app-store-1.0.1-user.tar.gz",
+          "name": "cyberdeck-app-store-1.0.2-user.tar.gz",
           "platform": "linux",
           "arch": "all",
           "format": "tar-installer",
-          "url": "https://github.com/venuspcs/cyberdeck-app-store/releases/download/v1.0.1/cyberdeck-app-store-1.0.1-user.tar.gz",
-          "sha256": "b605baf71e6f3c2cf2d15efb345d5b24c638daf275e9da1f7b7d6f0ac0d01284",
-          "size": 106032
+          "url": "https://github.com/venuspcs/cyberdeck-app-store/releases/download/v1.0.2/cyberdeck-app-store-1.0.2-user.tar.gz",
+          "sha256": "f3f9e55b47907b02ff422759eff7e88b0988bedca21c479586c3523042351372",
+          "size": 118971
         }
       ],
       "license": "Free",
@@ -123,9 +123,9 @@
         "suite": true,
         "kind": "deb"
       },
-      "release_tag": "v1.0.1",
-      "release_url": "https://github.com/venuspcs/cyberdeck-app-store/releases/tag/v1.0.1",
-      "published_at": "2026-12-26T16:20:36Z",
+      "release_tag": "v1.0.2",
+      "release_url": "https://github.com/venuspcs/cyberdeck-app-store/releases/tag/v1.0.2",
+      "published_at": "2026-12-26T17:57:25Z",
       "prerelease": false
     },
     {
@@ -761,6 +761,11 @@
       "store": {
         "suite": true,
         "kind": "bot"
+      },
+      "link_checked": {
+        "url": "https://x.ai/bot/yHpOpnKCYx6tHMzx3f532",
+        "status": 200,
+        "at": "2026-12-26T11:59:02-06:00"
       }
     },
     {
@@ -787,6 +792,11 @@
       "store": {
         "suite": true,
         "kind": "bot"
+      },
+      "link_checked": {
+        "url": "https://x.ai/bot/JKsT95KRynua4YyATH5s9",
+        "status": 200,
+        "at": "2026-12-26T11:59:02-06:00"
       }
     },
     {
@@ -813,6 +823,11 @@
       "store": {
         "suite": true,
         "kind": "bot"
+      },
+      "link_checked": {
+        "url": "https://x.ai/bot/yy7QXqKDYurYyBeGqRJBR",
+        "status": 200,
+        "at": "2026-12-26T11:59:03-06:00"
       }
     },
     {
@@ -839,6 +854,11 @@
       "store": {
         "suite": true,
         "kind": "bot"
+      },
+      "link_checked": {
+        "url": "https://x.ai/bot/bq4aupojzcobECOjLvE72",
+        "status": 200,
+        "at": "2026-12-26T11:59:03-06:00"
       }
     },
     {
@@ -865,6 +885,11 @@
       "store": {
         "suite": true,
         "kind": "bot"
+      },
+      "link_checked": {
+        "url": "https://x.ai/bot/kLUNPo12JNsf-YBX5mvoC",
+        "status": 200,
+        "at": "2026-12-26T11:59:03-06:00"
       }
     },
     {
@@ -891,6 +916,11 @@
       "store": {
         "suite": true,
         "kind": "bot"
+      },
+      "link_checked": {
+        "url": "https://x.ai/bot/cE9CMEzmEuYQ44R6BHe6I",
+        "status": 200,
+        "at": "2026-12-26T11:59:04-06:00"
       }
     },
     {
@@ -917,6 +947,11 @@
       "store": {
         "suite": true,
         "kind": "bot"
+      },
+      "link_checked": {
+        "url": "https://x.ai/bot/pTNOZAFpLvRSIuxxSmO7C",
+        "status": 200,
+        "at": "2026-12-26T11:59:04-06:00"
       }
     },
     {
@@ -1003,6 +1038,11 @@
       "store": {
         "suite": true,
         "kind": "bot"
+      },
+      "link_checked": {
+        "url": "https://x.ai/bot/dH5CZQmbJz6h_XJH8trBT",
+        "status": 200,
+        "at": "2026-12-26T11:59:04-06:00"
       }
     },
     {
@@ -1089,6 +1129,11 @@
       "store": {
         "suite": true,
         "kind": "bot"
+      },
+      "link_checked": {
+        "url": "https://x.ai/bot/Vg9xr7DaUm4Ugs7BvmmAV",
+        "status": 200,
+        "at": "2026-12-26T11:59:05-06:00"
       }
     },
     {
@@ -1115,6 +1160,11 @@
       "store": {
         "suite": true,
         "kind": "bot"
+      },
+      "link_checked": {
+        "url": "https://x.ai/bot/E-QnTP06ULAY9iZzBJXYE",
+        "status": 200,
+        "at": "2026-12-26T11:59:05-06:00"
       }
     },
     {
@@ -1141,6 +1191,11 @@
       "store": {
         "suite": true,
         "kind": "bot"
+      },
+      "link_checked": {
+        "url": "https://x.ai/bot/Xa3YvFBzmCfo9EaiBms5L",
+        "status": 200,
+        "at": "2026-12-26T11:59:06-06:00"
       }
     },
     {
@@ -1167,6 +1222,11 @@
       "store": {
         "suite": true,
         "kind": "bot"
+      },
+      "link_checked": {
+        "url": "https://x.ai/bot/fdMyvb4eBJvQeFMeiq4Uu",
+        "status": 200,
+        "at": "2026-12-26T11:59:07-06:00"
       }
     },
     {
@@ -1193,6 +1253,11 @@
       "store": {
         "suite": true,
         "kind": "bot"
+      },
+      "link_checked": {
+        "url": "https://x.ai/bot/rg_wKvCztPlktXIWnp_pJ",
+        "status": 200,
+        "at": "2026-12-26T11:59:07-06:00"
       }
     }
   ]

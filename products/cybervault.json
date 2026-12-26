@@ -8,28 +8,28 @@
   },
   "artifacts": [
     {
-      "path": "/workspace/cybervault-cloud/src/release-artifacts/CyberVault-{version}-linux-x86_64.tar.gz",
+      "path": "/workspace/gdrive/projects/release-system/shipped/cybervault-1.0.0/CyberVault-{version}-linux-x86_64.tar.gz",
       "target": "linux-x86_64"
     },
     {
-      "path": "/workspace/cybervault-cloud/src/release-artifacts/CyberVault-{version}-linux-arm64.tar.gz",
+      "path": "/workspace/gdrive/projects/release-system/shipped/cybervault-1.0.0/CyberVault-{version}-linux-arm64.tar.gz",
       "target": "linux-arm64"
     },
     {
-      "path": "/workspace/cybervault-cloud/src/release-artifacts/CyberVault-{version}-windows-x64.zip",
+      "path": "/workspace/gdrive/projects/release-system/shipped/cybervault-1.0.0/CyberVault-{version}-windows-x64.zip",
       "target": "windows-x64"
     },
     {
-      "path": "/workspace/cybervault-cloud/src/release-artifacts/CyberVault-{version}-windows-arm64.zip",
+      "path": "/workspace/gdrive/projects/release-system/shipped/cybervault-1.0.0/CyberVault-{version}-windows-arm64.zip",
       "target": "windows-arm64"
     },
     {
-      "path": "/workspace/cybervault-cloud/src/release-artifacts/SHA256SUMS.txt",
+      "path": "/workspace/gdrive/projects/release-system/shipped/cybervault-1.0.0/SHA256SUMS.txt",
       "target": "checksums"
     }
   ],
   "checksums": [
-    "/workspace/cybervault-cloud/src/release-artifacts/SHA256SUMS.txt"
+    "/workspace/gdrive/projects/release-system/shipped/cybervault-1.0.0/SHA256SUMS.txt"
   ],
   "required_targets": [
     "linux-x86_64",
@@ -52,7 +52,7 @@
     },
     {
       "name": "CyberVault FREE edition (linux x86_64 package): Donate yes, no license gate, no price",
-      "artifact": "/workspace/cybervault-cloud/src/release-artifacts/CyberVault-{version}-linux-x86_64.tar.gz",
+      "artifact": "/workspace/gdrive/projects/release-system/shipped/cybervault-1.0.0/CyberVault-{version}-linux-x86_64.tar.gz",
       "files": [],
       "scan_binary": true,
       "no_license_gate": true,
@@ -65,7 +65,7 @@
     },
     {
       "name": "CyberVault FREE edition (windows x64 package): Donate yes, no license gate, no price",
-      "artifact": "/workspace/cybervault-cloud/src/release-artifacts/CyberVault-{version}-windows-x64.zip",
+      "artifact": "/workspace/gdrive/projects/release-system/shipped/cybervault-1.0.0/CyberVault-{version}-windows-x64.zip",
       "files": [],
       "scan_binary": true,
       "no_license_gate": true,
@@ -139,13 +139,13 @@
       },
       {
         "kind": "free",
-        "artifact": "/workspace/cybervault-cloud/src/release-artifacts/CyberVault-{version}-linux-x86_64.tar.gz",
+        "artifact": "/workspace/gdrive/projects/release-system/shipped/cybervault-1.0.0/CyberVault-{version}-linux-x86_64.tar.gz",
         "files": [],
         "scan_binary": true
       },
       {
         "kind": "free",
-        "artifact": "/workspace/cybervault-cloud/src/release-artifacts/CyberVault-{version}-windows-x64.zip",
+        "artifact": "/workspace/gdrive/projects/release-system/shipped/cybervault-1.0.0/CyberVault-{version}-windows-x64.zip",
         "files": [],
         "scan_binary": true
       }
