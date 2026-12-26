@@ -1,0 +1,60 @@
+{
+  "id": "linmuse",
+  "name": "LinMuse.ai",
+  "source": "/workspace/linmuse-0.1.0",
+  "version": {
+    "file": "/workspace/linmuse-0.1.0/src/linmuse/package.json",
+    "kind": "json",
+    "key": "version"
+  },
+  "fallback_version": "0.1.0",
+  "secret_scan": {
+    "roots": [
+      "/workspace/linmuse-0.1.0"
+    ]
+  },
+  "test": {
+    "suites": [],
+    "note": "tests run in the LinMuse build scripts"
+  },
+  "live": {
+    "type": "github",
+    "repo": "venuspcs/linmuse"
+  },
+  "publish": [
+    {
+      "kind": "github-release",
+      "repo": "venuspcs/linmuse",
+      "tag": "v{version}"
+    }
+  ],
+  "release_state": "0.1.0 published on GitHub",
+  "catalog": {
+    "type": "software",
+    "platforms": [
+      "linux"
+    ],
+    "version": "0.1.0",
+    "homepage": "https://github.com/venuspcs/linmuse",
+    "github": {
+      "repo": "venuspcs/linmuse"
+    },
+    "assets": [
+      {
+        "name": "ai.linmuse.LinMuse.flatpak",
+        "platform": "linux",
+        "arch": "x86_64",
+        "format": "flatpak-bundle"
+      }
+    ],
+    "primary_asset": "ai.linmuse.LinMuse.flatpak",
+    "install_method": "flatpak install --user ./ai.linmuse.LinMuse.flatpak",
+    "license": "Free",
+    "summary": "Free, unofficial Linux desktop client for Muse.",
+    "store": {
+      "suite": true,
+      "kind": "flatpak",
+      "flatpak_id": "ai.linmuse.LinMuse"
+    }
+  }
+}

@@ -1,0 +1,149 @@
+{
+  "id": "sms",
+  "name": "Social Media Signature (public)",
+  "source": "/workspace/sms-1.3.1/repo",
+  "version": {
+    "file": "/workspace/sms-1.3.1/repo/chromium/manifest.json",
+    "kind": "json",
+    "key": "version"
+  },
+  "version_equals": [
+    {
+      "file": "/workspace/sms-1.3.1/repo/firefox/manifest.json",
+      "kind": "json",
+      "key": "version"
+    }
+  ],
+  "artifacts": [
+    {
+      "path": "/workspace/sms-1.3.1/social-signature-chromium-{version}.zip",
+      "target": "chromium"
+    },
+    {
+      "path": "/workspace/sms-1.3.1/social-signature-firefox-{version}.zip",
+      "target": "firefox"
+    }
+  ],
+  "required_targets": [
+    "chromium",
+    "firefox"
+  ],
+  "edition_rules": [
+    {
+      "name": "SMS chromium version inside zip",
+      "artifact": "/workspace/sms-1.3.1/social-signature-chromium-{version}.zip",
+      "version_inside": {
+        "file": "*manifest.json"
+      }
+    },
+    {
+      "name": "SMS firefox version inside zip",
+      "artifact": "/workspace/sms-1.3.1/social-signature-firefox-{version}.zip",
+      "version_inside": {
+        "file": "*manifest.json"
+      }
+    }
+  ],
+  "notes": [
+    "Public 1.3.1 only. The private 1.4.x work folder is deliberately not referenced."
+  ],
+  "secret_scan": {
+    "roots": [
+      "/workspace/sms-1.3.1/repo"
+    ]
+  },
+  "build": {
+    "mode": "manual",
+    "note": "No build script in the public 1.3.1 repo; zips were packaged by hand/zip."
+  },
+  "test": {
+    "suites": [
+      {
+        "name": "unit tests",
+        "command": [
+          "node",
+          "--test",
+          "tests/unit.test.js"
+        ],
+        "cwd": "/workspace/sms-1.3.1/repo",
+        "timeout": 600
+      }
+    ],
+    "note": "e2e tests need a browser; not wired."
+  },
+  "audit": {
+    "dependency_note": "browser extension, no runtime dependencies"
+  },
+  "live": {
+    "type": "github",
+    "repo": "venuspcs/social-media-signature"
+  },
+  "publish": [
+    {
+      "kind": "github-release",
+      "repo": "venuspcs/social-media-signature",
+      "tag": "v{version}"
+    },
+    {
+      "kind": "manual",
+      "name": "Chrome Web Store / Edge Add-ons / Firefox AMO",
+      "steps": [
+        "Upload the zip to each store dashboard.",
+        "Submit only after Richard approves."
+      ]
+    }
+  ],
+  "release_state": "1.4.4 public (local 1.3.1 tree is older)",
+  "why_its_free": {
+    "after_version": "1.3.1",
+    "editions": [
+      {
+        "kind": "free",
+        "artifact": "/workspace/sms-1.3.1/social-signature-chromium-{version}.zip",
+        "files": [
+          "*.html",
+          "*.js"
+        ]
+      }
+    ]
+  },
+  "catalog": {
+    "id": "social-media-signature",
+    "name": "Social Media Signature",
+    "type": "extension",
+    "platforms": [
+      "browser"
+    ],
+    "version": "1.4.4",
+    "homepage": "https://www.veteranprepper.org/p/social-media-signature.html",
+    "github": {
+      "repo": "venuspcs/social-media-signature"
+    },
+    "assets": [
+      {
+        "name": "social-signature-chromium-1.4.4.zip",
+        "platform": "browser",
+        "arch": "chromium",
+        "format": "zip"
+      },
+      {
+        "name": "social-signature-firefox-1.4.4.zip",
+        "platform": "browser",
+        "arch": "firefox",
+        "format": "zip"
+      }
+    ],
+    "primary_asset": "social-signature-chromium-1.4.4.zip",
+    "install_method": "Unpack the zip and load it from the browser's extensions page (Developer mode, Load unpacked)",
+    "update_check": {
+      "method": "github-release",
+      "installed_version_from": "manifest.json version in the unpacked extension folder"
+    },
+    "license": "Free",
+    "summary": "Browser extension that adds your signature when you click Post or Reply.",
+    "store": {
+      "suite": true,
+      "kind": "extension"
+    }
+  }
+}

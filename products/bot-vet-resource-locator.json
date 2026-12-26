@@ -1,0 +1,28 @@
+{
+  "id": "bot-vet-resource-locator",
+  "name": "Vet Resource Locator",
+  "catalog_only": true,
+  "catalog": {
+    "type": "bot",
+    "platforms": [
+      "web"
+    ],
+    "version": null,
+    "repo": "https://grok-bot.directory/bots/vet-resource-locator",
+    "homepage": "https://www.veteranprepper.org/p/bots.html",
+    "download_url": "https://x.ai/bot/Xa3YvFBzmCfo9EaiBms5L",
+    "install_method": "Choose Add in Grok Bot on the Bots page",
+    "update_check": {
+      "method": "hosted",
+      "note": "Shareable Grok bot: it runs on Grok Bot and updates there, with no version number published",
+      "latest_version": null
+    },
+    "verify_url": "https://x.ai/bot/Xa3YvFBzmCfo9EaiBms5L",
+    "license": "Free",
+    "summary": "Free shareable Grok bot (Veteran bots).",
+    "store": {
+      "suite": true,
+      "kind": "bot"
+    }
+  }
+}

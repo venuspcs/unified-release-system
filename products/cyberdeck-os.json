@@ -1,0 +1,187 @@
+{
+  "id": "cyberdeck-os",
+  "name": "Cyberdeck OS",
+  "source": "/workspace/cdos-2.0.2",
+  "version": {
+    "file": "/workspace/release-system/products/versions/cyberdeck-os.version",
+    "kind": "text"
+  },
+  "artifacts": [
+    {
+      "path": "/workspace/cdos-2.0.2/deb-final/cyberdeck-archive-keyring_2026.12.23_amd64.deb",
+      "target": "apt-keyring-amd64",
+      "version_in_name": false
+    },
+    {
+      "path": "/workspace/cdos-2.0.2/deb-final/cyberdeck-archive-keyring_2026.12.23_arm64.deb",
+      "target": "apt-keyring-arm64",
+      "version_in_name": false
+    },
+    {
+      "path": "/workspace/cdos-2.0.2/out/Cyberdeck-OS-{version}-wsl-amd64.wsl",
+      "target": "wsl2-image"
+    },
+    {
+      "path": "/workspace/cdos-2.0.2/out/Cyberdeck-OS-{version}-WSL2-Setup.exe",
+      "target": "wsl2-setup"
+    },
+    {
+      "path": "/workspace/cdos-2.0.2/out/CyberdeckOS-2.0-WSL2-x64-Store-{version}.0.msix",
+      "target": "wsl2-store-msix",
+      "version_in_name": false
+    }
+  ],
+  "required_targets": [
+    "wsl2-image",
+    "wsl2-setup",
+    "wsl2-store-msix"
+  ],
+  "edition_rules": [
+    {
+      "name": "Cyberdeck OS WSL2 image keeps Donate (free WSL2)",
+      "artifact": "/workspace/cdos-2.0.2/out/Cyberdeck-OS-{version}-wsl-amd64.wsl",
+      "gzip_stream": true,
+      "files": [
+        "*"
+      ],
+      "scan_binary": true,
+      "donate": "kept",
+      "donate_markers": [
+        "sponsors/venuspcs"
+      ]
+    },
+    {
+      "name": "Cyberdeck OS WSL2 Store package identity",
+      "artifact": "/workspace/cdos-2.0.2/out/CyberdeckOS-2.0-WSL2-x64-Store-{version}.0.msix",
+      "msix_identity": {
+        "name": "veteranprepper.CyberdeckOS2.0WSL2",
+        "version": "{version}.0"
+      }
+    }
+  ],
+  "companions": [
+    {
+      "rule": "every updated Cyberdeck OS needs its WSL2 package (image, Setup exe, Store MSIX)",
+      "artifacts": [
+        "/workspace/cdos-2.0.2/out/Cyberdeck-OS-{version}-wsl-amd64.wsl",
+        "/workspace/cdos-2.0.2/out/Cyberdeck-OS-{version}-WSL2-Setup.exe",
+        "/workspace/cdos-2.0.2/out/CyberdeckOS-2.0-WSL2-x64-Store-{version}.0.msix"
+      ]
+    }
+  ],
+  "notes": [
+    "2.0.2 is in progress: the Full/Lite ISOs and Pi 5 image live on The-Rig only (not on the box), so they are not listed as box artifacts. PROGRESS.md marks the box WSL2 image, Setup exe and Store MSIX as NOT FINAL (WSL2 package stale). This tool does not advance the 2.0.2 build.",
+    "The source of truth for the 2.0.2 version is products/versions/cyberdeck-os.version because the version lives in the Rig rootfs os-release, not in a box source file."
+  ],
+  "secret_scan": {
+    "roots": [
+      "/workspace/cdos-2.0.2/pkg",
+      "/workspace/cdos-2.0.2/tools"
+    ]
+  },
+  "build": {
+    "mode": "rig",
+    "machine": "The-Rig",
+    "command": [
+      "see /workspace/cdos-2.0.2/PROGRESS.md"
+    ],
+    "note": "ISO builds run on The-Rig under /media/veteranprepper/Backup/. Not run by this tool."
+  },
+  "test": {
+    "suites": [],
+    "note": "boot/upgrade tests run on the Rig VMs; not wired."
+  },
+  "audit": {
+    "dependency_note": "Debian-based OS; package audit happens in the Rig build scripts",
+    "prior_reports": [
+      "/workspace/ms-store/cyberdeck-os-wsl2/SECURITY-AUDIT.md"
+    ]
+  },
+  "live": {
+    "type": "github",
+    "repo": "venuspcs/cyberdeck-os",
+    "tag_prefix": "v"
+  },
+  "publish": [
+    {
+      "kind": "github-release",
+      "repo": "venuspcs/cyberdeck-os",
+      "tag": "v{version}"
+    },
+    {
+      "kind": "manual",
+      "name": "APT repo (venuspcs.github.io/cyberdeck-os/apt)",
+      "steps": [
+        "Stage the signed repo with the APT signing key 959EF060D24780D52F7CF61DF6F2F37A1B955730.",
+        "Push to the gh-pages branch only after Richard approves."
+      ]
+    },
+    {
+      "kind": "manual",
+      "name": "Microsoft Store Partner Center (WSL2 9PM1R492NH9X)",
+      "files": [
+        "/workspace/cdos-2.0.2/out/CyberdeckOS-2.0-WSL2-x64-Store-{version}.0.msix"
+      ],
+      "steps": [
+        "Open Cyberdeck OS 2.0 WSL2 (9PM1R492NH9X) in Partner Center.",
+        "Upload the Store MSIX.",
+        "Submit only after Richard approves."
+      ]
+    },
+    {
+      "kind": "manual",
+      "name": "winget VeteranPrepper.CyberdeckOSWSL2 and Internet Archive",
+      "steps": [
+        "Update the winget manifest with the new Setup exe URL and SHA-256.",
+        "Upload ISOs to Internet Archive.",
+        "Both only after Richard approves."
+      ]
+    }
+  ],
+  "release_state": "2.0.0 public, 2.0.2 in progress",
+  "why_its_free": {
+    "after_version": "2.0.2",
+    "editions": [
+      {
+        "kind": "free",
+        "artifact": "/workspace/cdos-2.0.2/out/Cyberdeck-OS-{version}-wsl-amd64.wsl",
+        "gzip_stream": true
+      }
+    ]
+  },
+  "catalog": {
+    "type": "os",
+    "platforms": [
+      "linux",
+      "windows"
+    ],
+    "version": "2.0.0",
+    "homepage": "https://www.veteranprepper.org/p/cyberdeck-os.html",
+    "github": {
+      "repo": "venuspcs/cyberdeck-os",
+      "tag": "v2.0.0"
+    },
+    "assets": [
+      {
+        "name": "Cyberdeck-OS-2.0-wsl-amd64.wsl",
+        "platform": "windows",
+        "arch": "amd64",
+        "format": "wsl"
+      },
+      {
+        "name": "Cyberdeck-OS-2.0-WSL2-Setup.exe",
+        "platform": "windows",
+        "arch": "x64",
+        "format": "exe"
+      }
+    ],
+    "primary_asset": "Cyberdeck-OS-2.0-WSL2-Setup.exe",
+    "install_method": "Download the ISO from the Cyberdeck OS page, or install the WSL2 edition on Windows",
+    "license": "Free (GPLv3)",
+    "summary": "Free, security-first Linux desktop built on Debian.",
+    "store": {
+      "suite": true,
+      "kind": "link"
+    }
+  }
+}

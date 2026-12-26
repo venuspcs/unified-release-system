@@ -1,0 +1,266 @@
+{
+  "id": "aime",
+  "name": "AIME",
+  "source": "/workspace/aime-3.3",
+  "version": {
+    "file": "/workspace/aime-3.3/package.json",
+    "kind": "json",
+    "key": "version"
+  },
+  "version_equals": [
+    {
+      "file": "/workspace/aime-3.3/desktop/aime_gui.py",
+      "regex": "^\\s*return '(\\d+\\.\\d+\\.\\d+)'\\s*$"
+    }
+  ],
+  "stale_scan": {
+    "roots": [
+      "/workspace/aime-3.3/desktop",
+      "/workspace/aime-3.3/src",
+      "/workspace/aime-3.3/windows",
+      "/workspace/aime-3.3/flatpak"
+    ],
+    "patterns": [
+      "^\\s*return '(\\d+\\.\\d+\\.\\d+)'\\s*$",
+      "APP_VERSION\\s*=\\s*['\"](\\d+\\.\\d+\\.\\d+)",
+      "<release version=\"(\\d+\\.\\d+\\.\\d+)"
+    ],
+    "exclude": [
+      "*/__pycache__/*"
+    ]
+  },
+  "artifacts": [
+    {
+      "path": "/home/box/aime330-work/release/AIME-{version}-x86_64.flatpak",
+      "target": "linux-x86_64"
+    },
+    {
+      "path": "/home/box/aime330-work/release/AIME-{version}-aarch64.flatpak",
+      "target": "linux-arm64"
+    },
+    {
+      "path": "/home/box/aime330-work/release/AIME-{version}-win-x64.msi",
+      "target": "windows-x64"
+    },
+    {
+      "path": "/home/box/aime330-work/release/AIME-{version}-win-x64.zip",
+      "target": "windows-x64-zip"
+    },
+    {
+      "path": "/home/box/aime330-work/release/SHA256SUMS",
+      "target": "checksums"
+    },
+    {
+      "path": "/workspace/ms-store/aime/msix/AIME-{version}-x64-Store.msix",
+      "target": "store-windows-x64"
+    }
+  ],
+  "checksums": [
+    "/home/box/aime330-work/release/SHA256SUMS"
+  ],
+  "required_targets": [
+    "linux-x86_64",
+    "linux-arm64",
+    "windows-x64",
+    "store-windows-x64"
+  ],
+  "edition_rules": [
+    {
+      "name": "AIME GitHub Linux x86_64 keeps Donate",
+      "artifact": "/home/box/aime330-work/release/AIME-{version}-x86_64.flatpak",
+      "files": [
+        "*/desktop/aime_gui.py"
+      ],
+      "donate": "kept",
+      "version_inside": {
+        "file": "*/lib/aime/package.json"
+      }
+    },
+    {
+      "name": "AIME GitHub Windows keeps Donate",
+      "artifact": "/home/box/aime330-work/release/AIME-{version}-win-x64.zip",
+      "files": [
+        "*desktop/aime_gui.py"
+      ],
+      "donate": "kept",
+      "version_inside": {
+        "file": "*package.json"
+      }
+    },
+    {
+      "name": "AIME Microsoft Store build",
+      "artifact": "/workspace/ms-store/aime/msix/AIME-{version}-x64-Store.msix",
+      "files": [
+        "app/desktop/*.py"
+      ],
+      "donate": "stripped",
+      "must_contain": [
+        "ms-windows-store://downloadsandupdates",
+        "Thank you for your purchase!",
+        "https://www.veteranprepper.org"
+      ],
+      "warn_if_contains": [
+        "api.github.com/repos/"
+      ],
+      "version_inside": {
+        "file": "app/package.json"
+      },
+      "msix_identity": {
+        "name": "veteranprepper.AIMEAISuper-Agent",
+        "version": "{version}.0"
+      }
+    }
+  ],
+  "companions": [
+    {
+      "rule": "every new AIME release needs a matching Microsoft Store build",
+      "artifacts": [
+        "/workspace/ms-store/aime/msix/AIME-{version}-x64-Store.msix"
+      ]
+    }
+  ],
+  "secret_scan": {
+    "roots": [
+      "/workspace/aime-3.3"
+    ],
+    "exclude": [
+      "*/node_modules/*",
+      "*/.git/*"
+    ]
+  },
+  "build": {
+    "mode": "manual",
+    "note": "Flatpaks and Windows packages are built by separate scripts on the box/Rig (flatpak/build.sh, windows/build-win.py); not wired as one reproducible command. Nothing is rebuilt by this tool."
+  },
+  "test": {
+    "suites": [
+      {
+        "name": "npm test (AIME suite)",
+        "command": [
+          "npm",
+          "test",
+          "--silent"
+        ],
+        "cwd": "/workspace/aime-3.3",
+        "timeout": 2400,
+        "tail": 3
+      }
+    ],
+    "note": "long suite; run on request"
+  },
+  "audit": {
+    "dependency": [
+      {
+        "name": "npm audit",
+        "command": [
+          "npm",
+          "audit",
+          "--audit-level=high"
+        ],
+        "cwd": "/workspace/aime-3.3"
+      }
+    ],
+    "prior_reports": [
+      "/workspace/ms-store/aime/SECURITY-AUDIT.md"
+    ]
+  },
+  "live": {
+    "type": "github",
+    "repo": "venuspcs/aime"
+  },
+  "publish": [
+    {
+      "kind": "github-release",
+      "repo": "venuspcs/aime",
+      "tag": "v{version}"
+    },
+    {
+      "kind": "manual",
+      "name": "Microsoft Store Partner Center (AIME 9P4RV4B939R8)",
+      "files": [
+        "/workspace/ms-store/aime/msix/AIME-{version}-x64-Store.msix"
+      ],
+      "steps": [
+        "Sign in to Partner Center and open AIME (9P4RV4B939R8).",
+        "Start a new submission (Update).",
+        "Under Packages, upload AIME-{version}-x64-Store.msix and remove the older package.",
+        "Check the Store listing text and What's new.",
+        "Submit for certification only after Richard approves."
+      ]
+    }
+  ],
+  "release_state": "3.5.0 published (local 3.3.0 tree is older)",
+  "why_its_free": {
+    "after_version": "3.3.0",
+    "editions": [
+      {
+        "kind": "free",
+        "artifact": "/home/box/aime330-work/release/AIME-{version}-x86_64.flatpak",
+        "files": [
+          "*/desktop/aime_gui.py"
+        ]
+      },
+      {
+        "kind": "free",
+        "artifact": "/home/box/aime330-work/release/AIME-{version}-win-x64.zip",
+        "files": [
+          "*desktop/aime_gui.py"
+        ]
+      },
+      {
+        "kind": "paid",
+        "artifact": "/workspace/ms-store/aime/msix/AIME-{version}-x64-Store.msix",
+        "files": [
+          "app/desktop/*.py"
+        ]
+      }
+    ]
+  },
+  "catalog": {
+    "type": "software",
+    "platforms": [
+      "linux",
+      "windows"
+    ],
+    "version": "3.5.0",
+    "homepage": "https://www.veteranprepper.org/p/aime-offline-ai-agent.html",
+    "github": {
+      "repo": "venuspcs/aime"
+    },
+    "assets": [
+      {
+        "name": "AIME-3.5.0-x86_64.flatpak",
+        "platform": "linux",
+        "arch": "x86_64",
+        "format": "flatpak-bundle"
+      },
+      {
+        "name": "AIME-3.5.0-aarch64.flatpak",
+        "platform": "linux",
+        "arch": "aarch64",
+        "format": "flatpak-bundle"
+      },
+      {
+        "name": "AIME-3.5.0-win-x64.msi",
+        "platform": "windows",
+        "arch": "x64",
+        "format": "msi"
+      },
+      {
+        "name": "AIME-3.5.0-win-x64.zip",
+        "platform": "windows",
+        "arch": "x64",
+        "format": "zip"
+      }
+    ],
+    "primary_asset": "AIME-3.5.0-x86_64.flatpak",
+    "install_method": "flatpak install --user ./AIME-3.5.0-x86_64.flatpak (Linux); run the MSI (Windows)",
+    "license": "Free",
+    "summary": "Offline AI agent that runs on your own computer.",
+    "store": {
+      "suite": true,
+      "kind": "flatpak",
+      "flatpak_id": "io.github.venuspcs.AIME"
+    }
+  }
+}

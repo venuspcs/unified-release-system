@@ -1,0 +1,103 @@
+{
+  "id": "neighborhood-android",
+  "name": "The Neighborhood for Android",
+  "source": "/workspace/neighborhood-android",
+  "version": {
+    "file": "/workspace/neighborhood-android/version.txt",
+    "kind": "text"
+  },
+  "artifacts": [
+    {
+      "path": "/workspace/neighborhood-android/release/TheNeighborhood-{version}.apk",
+      "target": "android-apk"
+    },
+    {
+      "path": "/workspace/neighborhood-android/release/TheNeighborhood-{version}.aab",
+      "target": "android-aab"
+    },
+    {
+      "path": "/workspace/neighborhood-android/release/SHA256SUMS",
+      "target": "checksums"
+    }
+  ],
+  "checksums": [
+    "/workspace/neighborhood-android/release/SHA256SUMS"
+  ],
+  "required_targets": [
+    "android-apk",
+    "android-aab"
+  ],
+  "android": {
+    "package_id": "site.theneighborhood.app",
+    "cert_sha256": "3B:91:67:E4:EF:D5:4A:C0:0B:99:D8:CF:71:49:1E:6B:87:62:1C:5A:AB:57:F5:B0:46:D0:58:F4:65:AD:04:7D",
+    "apks": [
+      "/workspace/neighborhood-android/release/TheNeighborhood-{version}.apk"
+    ],
+    "aabs": [
+      "/workspace/neighborhood-android/release/TheNeighborhood-{version}.aab"
+    ],
+    "previous_version_code": 80601
+  },
+  "secret_scan": {
+    "roots": [
+      "/workspace/neighborhood-android/app",
+      "/workspace/neighborhood-android/release"
+    ]
+  },
+  "build": {
+    "mode": "manual",
+    "note": "Gradle builds an unsigned APK/AAB with the bundled JDK under .tools; tools/sign.sh signs with the upload key. Not wired as one command and not run here (Gradle may rewrite build outputs)."
+  },
+  "test": {
+    "suites": [],
+    "note": "Emulator tests are manual (see PROGRESS.md); lint report at build-out/lint-results-release.txt."
+  },
+  "audit": {
+    "dependency_note": "Android/Gradle; no dependency audit tool installed",
+    "tls_hosts": [
+      "theneighborhood.site"
+    ]
+  },
+  "live": {
+    "type": "github",
+    "repo": "venuspcs/the-neighborhood-android"
+  },
+  "publish": [
+    {
+      "kind": "github-release",
+      "repo": "venuspcs/the-neighborhood-android",
+      "tag": "v{version}"
+    }
+  ],
+  "release_state": "0.8.6.2 published on GitHub",
+  "catalog": {
+    "id": "the-neighborhood",
+    "name": "The Neighborhood for Android",
+    "type": "mobile",
+    "platforms": [
+      "android"
+    ],
+    "version": "0.8.6.2",
+    "homepage": "https://theneighborhood.site",
+    "github": {
+      "repo": "venuspcs/the-neighborhood-android"
+    },
+    "assets": [
+      {
+        "name": "TheNeighborhood.apk",
+        "platform": "android",
+        "arch": "any",
+        "format": "apk"
+      }
+    ],
+    "primary_asset": "TheNeighborhood.apk",
+    "install_method": "Download TheNeighborhood.apk and open it to install",
+    "license": "Free",
+    "summary": "The Neighborhood for Android: free, local, ad-free chat.",
+    "store": {
+      "suite": true,
+      "kind": "apk",
+      "apk_package": "site.theneighborhood.app"
+    }
+  }
+}

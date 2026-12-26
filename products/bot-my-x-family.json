@@ -1,0 +1,28 @@
+{
+  "id": "bot-my-x-family",
+  "name": "My X Family",
+  "catalog_only": true,
+  "catalog": {
+    "type": "bot",
+    "platforms": [
+      "web"
+    ],
+    "version": null,
+    "repo": "https://grok-bot.directory/bots/my-x-family",
+    "homepage": "https://www.veteranprepper.org/p/bots.html",
+    "download_url": "https://x.ai/bot/pTNOZAFpLvRSIuxxSmO7C",
+    "install_method": "Choose Add in Grok Bot on the Bots page",
+    "update_check": {
+      "method": "hosted",
+      "note": "Shareable Grok bot: it runs on Grok Bot and updates there, with no version number published",
+      "latest_version": null
+    },
+    "verify_url": "https://x.ai/bot/pTNOZAFpLvRSIuxxSmO7C",
+    "license": "Free",
+    "summary": "Free shareable Grok bot (Social Media bots).",
+    "store": {
+      "suite": true,
+      "kind": "bot"
+    }
+  }
+}

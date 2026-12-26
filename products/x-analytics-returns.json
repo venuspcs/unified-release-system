@@ -1,0 +1,187 @@
+{
+  "id": "x-analytics-returns",
+  "name": "X Analytics Returns",
+  "source": "/workspace/x-analytics-returns/src",
+  "version": {
+    "file": "/workspace/x-analytics-returns/src/manifest.json",
+    "kind": "json",
+    "key": "version"
+  },
+  "artifacts": [
+    {
+      "path": "/workspace/x-analytics-returns/release/X-Analytics-Returns-{version}-Chromium.zip",
+      "target": "chrome-edge-chromium"
+    },
+    {
+      "path": "/workspace/x-analytics-returns/release/X-Analytics-Returns-{version}-Firefox.zip",
+      "target": "firefox"
+    },
+    {
+      "path": "/workspace/x-analytics-returns/release/X-Analytics-Returns-{version}-MSStore-Chromium.zip",
+      "target": "msstore-chromium"
+    },
+    {
+      "path": "/workspace/x-analytics-returns/release/X-Analytics-Returns-{version}-MSStore-x64.msix",
+      "target": "msstore-msix"
+    }
+  ],
+  "required_targets": [
+    "chrome-edge-chromium",
+    "firefox",
+    "msstore-chromium"
+  ],
+  "edition_rules": [
+    {
+      "name": "XAR Chromium free build keeps Donate",
+      "artifact": "/workspace/x-analytics-returns/release/X-Analytics-Returns-{version}-Chromium.zip",
+      "donate": "kept",
+      "version_inside": {
+        "file": "*manifest.json"
+      }
+    },
+    {
+      "name": "XAR Microsoft Store Chromium build: Donate stripped",
+      "artifact": "/workspace/x-analytics-returns/release/X-Analytics-Returns-{version}-MSStore-Chromium.zip",
+      "donate": "stripped",
+      "files": [
+        "*.html",
+        "*.js"
+      ]
+    }
+  ],
+  "notes": [
+    "Firefox 0.6.1.1 is a Firefox-only hotfix (AMO); its zip carries 0.6.1.1 while the source manifest says 0.6.1."
+  ],
+  "secret_scan": {
+    "roots": [
+      "/workspace/x-analytics-returns/src",
+      "/workspace/x-analytics-returns/scripts"
+    ]
+  },
+  "build": {
+    "mode": "script",
+    "command": [
+      "node",
+      "scripts/build-variants.js"
+    ],
+    "cwd": "/workspace/x-analytics-returns",
+    "writes": "/workspace/x-analytics-returns/release/",
+    "note": "Wraps scripts/build-variants.js; not run here because it writes into the release folder."
+  },
+  "test": {
+    "suites": [],
+    "note": "tests/ holds unit tests per version; not wired as one command."
+  },
+  "audit": {
+    "dependency_note": "browser extension, no runtime dependencies"
+  },
+  "publish": [
+    {
+      "kind": "manual",
+      "name": "Chrome Web Store / Edge Add-ons",
+      "files": [
+        "/workspace/x-analytics-returns/release/X-Analytics-Returns-{version}-Chromium.zip"
+      ],
+      "steps": [
+        "Open the developer dashboard.",
+        "Upload the Chromium zip as a new version.",
+        "Submit only after Richard approves."
+      ]
+    },
+    {
+      "kind": "manual",
+      "name": "Firefox Add-ons (AMO)",
+      "steps": [
+        "Upload the Firefox zip (0.6.1.1) to AMO.",
+        "Submit only after Richard approves."
+      ]
+    },
+    {
+      "kind": "manual",
+      "name": "Microsoft Store Partner Center (X Analytics Returns)",
+      "files": [
+        "/workspace/x-analytics-returns/release/X-Analytics-Returns-{version}-MSStore-x64.msix"
+      ],
+      "steps": [
+        "Upload the MSIX in Partner Center.",
+        "Submit only after Richard approves."
+      ]
+    }
+  ],
+  "release_state": "0.6.3 public",
+  "why_its_free": {
+    "after_version": "0.6.1",
+    "editions": [
+      {
+        "kind": "free",
+        "artifact": "/workspace/x-analytics-returns/release/X-Analytics-Returns-{version}-Chromium.zip",
+        "files": [
+          "*.html",
+          "*.js"
+        ]
+      },
+      {
+        "kind": "free",
+        "artifact": "/workspace/x-analytics-returns/release/X-Analytics-Returns-{version}-Firefox.zip",
+        "files": [
+          "*.html",
+          "*.js"
+        ]
+      },
+      {
+        "kind": "paid",
+        "artifact": "/workspace/x-analytics-returns/release/X-Analytics-Returns-{version}-MSStore-Chromium.zip",
+        "files": [
+          "*.html",
+          "*.js"
+        ]
+      }
+    ]
+  },
+  "catalog": {
+    "name": "X Analytics Returns (XAR)",
+    "type": "extension",
+    "platforms": [
+      "browser"
+    ],
+    "version": "0.6.3",
+    "homepage": "https://www.veteranprepper.org/p/social-media-signature.html#x-analytics-returns",
+    "github": {
+      "repo": "venuspcs/x-analytics-returns"
+    },
+    "assets": [
+      {
+        "name": "X-Analytics-Returns-0.6.3-Chromium.zip",
+        "platform": "browser",
+        "arch": "chromium",
+        "format": "zip"
+      },
+      {
+        "name": "X-Analytics-Returns-0.6.3-Firefox.zip",
+        "platform": "browser",
+        "arch": "firefox",
+        "format": "zip"
+      }
+    ],
+    "primary_asset": "X-Analytics-Returns-0.6.3-Chromium.zip",
+    "install_method": "Unpack the zip and load it from the browser's extensions page, or install from the Chrome Web Store or Firefox Add-ons",
+    "update_check": {
+      "method": "github-release",
+      "installed_version_from": "manifest.json version in the unpacked extension folder"
+    },
+    "license": "Free",
+    "summary": "Browser extension that brings creator-grade analytics back inside X.",
+    "store": {
+      "suite": true,
+      "kind": "extension"
+    },
+    "store_links": {
+      "chrome": "https://chromewebstore.google.com/detail/x-analytics-returns/fdocclnhboiecokpigdjggdppbdhkdon",
+      "firefox": "https://addons.mozilla.org/en-US/firefox/addon/x-analytics-returns/"
+    }
+  },
+  "live": {
+    "type": "github",
+    "repo": "venuspcs/x-analytics-returns"
+  }
+}

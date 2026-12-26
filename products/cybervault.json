@@ -1,0 +1,231 @@
+{
+  "id": "cybervault",
+  "name": "CyberVault",
+  "source": "/workspace/cybervault-cloud/src",
+  "version": {
+    "file": "/workspace/cybervault-cloud/src/VERSION",
+    "kind": "text"
+  },
+  "artifacts": [
+    {
+      "path": "/workspace/cybervault-cloud/src/release-artifacts/CyberVault-{version}-linux-x86_64.tar.gz",
+      "target": "linux-x86_64"
+    },
+    {
+      "path": "/workspace/cybervault-cloud/src/release-artifacts/CyberVault-{version}-linux-arm64.tar.gz",
+      "target": "linux-arm64"
+    },
+    {
+      "path": "/workspace/cybervault-cloud/src/release-artifacts/CyberVault-{version}-windows-x64.zip",
+      "target": "windows-x64"
+    },
+    {
+      "path": "/workspace/cybervault-cloud/src/release-artifacts/CyberVault-{version}-windows-arm64.zip",
+      "target": "windows-arm64"
+    },
+    {
+      "path": "/workspace/cybervault-cloud/src/release-artifacts/SHA256SUMS.txt",
+      "target": "checksums"
+    }
+  ],
+  "checksums": [
+    "/workspace/cybervault-cloud/src/release-artifacts/SHA256SUMS.txt"
+  ],
+  "required_targets": [
+    "linux-x86_64",
+    "linux-arm64",
+    "windows-x64",
+    "windows-arm64"
+  ],
+  "edition_rules": [
+    {
+      "name": "CyberVault FREE edition (source): Donate yes, no license gate, no price",
+      "artifact": "/workspace/cybervault-cloud/src/web",
+      "source_dir": true,
+      "no_license_gate": true,
+      "license_gate_markers": [
+        "license-gate",
+        "Activate License",
+        "LICENSE REQUIRED"
+      ],
+      "no_price_text": true
+    },
+    {
+      "name": "CyberVault FREE edition (linux x86_64 package): Donate yes, no license gate, no price",
+      "artifact": "/workspace/cybervault-cloud/src/release-artifacts/CyberVault-{version}-linux-x86_64.tar.gz",
+      "files": [],
+      "scan_binary": true,
+      "no_license_gate": true,
+      "license_gate_markers": [
+        "license-gate",
+        "Activate License",
+        "LICENSE REQUIRED"
+      ],
+      "no_price_text": true
+    },
+    {
+      "name": "CyberVault FREE edition (windows x64 package): Donate yes, no license gate, no price",
+      "artifact": "/workspace/cybervault-cloud/src/release-artifacts/CyberVault-{version}-windows-x64.zip",
+      "files": [],
+      "scan_binary": true,
+      "no_license_gate": true,
+      "license_gate_markers": [
+        "license-gate",
+        "Activate License",
+        "LICENSE REQUIRED"
+      ],
+      "no_price_text": true
+    }
+  ],
+  "notes": [
+    "Dec 24 11:21 AM: CyberVault becomes a FREE app (no license key gate, no price text). Dec 24 11:42 AM: future free builds use one 'Why it's free' sentence/button linking to https://www.veteranprepper.org/p/why-its-free.html instead of Donate; checked only for versions after 0.1.1. The 0.1.1 source and artifacts predate both rules."
+  ],
+  "secret_scan": {
+    "roots": [
+      "/workspace/cybervault-cloud/src",
+      "/workspace/cybervault"
+    ],
+    "exclude": [
+      "*/release-artifacts/*"
+    ]
+  },
+  "build": {
+    "mode": "script",
+    "command": [
+      "bash",
+      "tools/build-release.sh"
+    ],
+    "cwd": "/workspace/cybervault",
+    "writes": "/workspace/cybervault/release-artifacts (replaces existing packages) and restore-bins",
+    "note": "Wraps tools/build-release.sh. NOT run by this job because it overwrites the existing 0.1.1 artifacts."
+  },
+  "test": {
+    "suites": [
+      {
+        "name": "go test ./...",
+        "command": [
+          "go",
+          "test",
+          "./..."
+        ],
+        "cwd": "/workspace/cybervault-cloud/src",
+        "timeout": 900
+      }
+    ]
+  },
+  "audit": {
+    "dependency_hooks": [
+      {
+        "ecosystem": "go",
+        "cwd": "/workspace/cybervault-cloud/src"
+      }
+    ]
+  },
+  "publish": [
+    {
+      "kind": "github-release",
+      "repo": "venuspcs/cybervault",
+      "tag": "v{version}"
+    }
+  ],
+  "release_state": "1.0.0 published on GitHub",
+  "why_its_free": {
+    "after_version": "0.1.1",
+    "editions": [
+      {
+        "kind": "free",
+        "artifact": "/workspace/cybervault-cloud/src/web",
+        "source_dir": true
+      },
+      {
+        "kind": "free",
+        "artifact": "/workspace/cybervault-cloud/src/release-artifacts/CyberVault-{version}-linux-x86_64.tar.gz",
+        "files": [],
+        "scan_binary": true
+      },
+      {
+        "kind": "free",
+        "artifact": "/workspace/cybervault-cloud/src/release-artifacts/CyberVault-{version}-windows-x64.zip",
+        "files": [],
+        "scan_binary": true
+      }
+    ]
+  },
+  "catalog": {
+    "type": "software",
+    "platforms": [
+      "linux",
+      "windows"
+    ],
+    "version": "1.0.0",
+    "homepage": "https://github.com/venuspcs/cybervault",
+    "github": {
+      "repo": "venuspcs/cybervault"
+    },
+    "assets": [
+      {
+        "name": "cybervault_1.0.0_amd64.deb",
+        "platform": "linux",
+        "arch": "amd64",
+        "format": "deb"
+      },
+      {
+        "name": "CyberVault-1.0.0-linux-x86_64.tar.gz",
+        "platform": "linux",
+        "arch": "x86_64",
+        "format": "tar-installer"
+      },
+      {
+        "name": "CyberVault-1.0.0-linux-arm64.tar.gz",
+        "platform": "linux",
+        "arch": "arm64",
+        "format": "tar-installer"
+      },
+      {
+        "name": "CyberVault-1.0.0-linux-x86_64-store.tar.gz",
+        "platform": "linux",
+        "arch": "x86_64",
+        "format": "tar-installer"
+      },
+      {
+        "name": "CyberVault-1.0.0-linux-arm64-store.tar.gz",
+        "platform": "linux",
+        "arch": "arm64",
+        "format": "tar-installer"
+      },
+      {
+        "name": "CyberVault-1.0.0-windows-x64.zip",
+        "platform": "windows",
+        "arch": "x64",
+        "format": "zip"
+      },
+      {
+        "name": "CyberVault-1.0.0-windows-arm64.zip",
+        "platform": "windows",
+        "arch": "arm64",
+        "format": "zip"
+      }
+    ],
+    "primary_asset": "CyberVault-1.0.0-linux-x86_64.tar.gz",
+    "install_method": "sudo apt install ./cybervault_1.0.0_amd64.deb, or unpack the portable archive and run ./launch-cybervault.sh",
+    "license": "Free",
+    "summary": "Free encrypted backup and restore suite for Linux and Windows.",
+    "store": {
+      "suite": true,
+      "kind": "archive"
+    }
+  },
+  "key_guard": {
+    "roots": [
+      "/workspace/cybervault-cloud/src",
+      "/workspace/cybervault"
+    ],
+    "exclude": [
+      "*/release-artifacts/*"
+    ]
+  },
+  "live": {
+    "type": "github",
+    "repo": "venuspcs/cybervault"
+  }
+}

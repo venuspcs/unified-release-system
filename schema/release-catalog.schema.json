@@ -1,0 +1,76 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/venuspcs/unified-release-system/schema/release-catalog.schema.json",
+  "title": "Unified release catalog (release-catalog.json)",
+  "description": "Signed feed of every VeteranPrepper release. The detached Ed25519 signature is in release-catalog.json.sig and verifies with keys/catalog-signing.pub, the same key the Cyberdeck App Store uses for catalog.json.",
+  "type": "object",
+  "required": ["schema", "generated_at", "publisher", "count", "products"],
+  "properties": {
+    "schema": { "const": "unified-release-catalog/1" },
+    "generated_at": { "type": "string" },
+    "publisher": { "type": "string" },
+    "why_its_free": { "type": "string", "format": "uri" },
+    "signature": {
+      "type": "object",
+      "properties": {
+        "algorithm": { "const": "Ed25519" },
+        "format": { "type": "string" },
+        "public_key": { "type": "string" }
+      }
+    },
+    "count": { "type": "integer", "minimum": 0 },
+    "products": { "type": "array", "items": { "$ref": "#/$defs/product" } }
+  },
+  "$defs": {
+    "product": {
+      "type": "object",
+      "required": ["id", "name", "type", "platforms", "version", "update_check", "artifacts"],
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9._-]{0,80}$" },
+        "name": { "type": "string" },
+        "type": { "enum": ["software", "extension", "bot", "os", "mobile"] },
+        "platforms": { "type": "array", "minItems": 1, "items": { "enum": ["linux", "windows", "android", "browser", "web"] } },
+        "version": { "type": ["string", "null"], "description": "null when the release publishes no version number (shareable Grok bots)" },
+        "repo": { "type": ["string", "null"] },
+        "homepage": { "type": ["string", "null"] },
+        "download_url": { "type": ["string", "null"] },
+        "install_method": { "type": ["string", "null"] },
+        "release_tag": { "type": "string" },
+        "release_url": { "type": "string" },
+        "published_at": { "type": ["string", "null"] },
+        "prerelease": { "type": "boolean" },
+        "license": { "type": "string" },
+        "summary": { "type": "string" },
+        "sha256": { "type": ["string", "null"], "pattern": "^[0-9a-f]{64}$" },
+        "update_check": {
+          "type": "object",
+          "properties": {
+            "method": { "enum": ["github-release", "http-json", "hosted"] },
+            "repo": { "type": "string" },
+            "tag_prefix": { "type": "string" },
+            "url": { "type": "string" },
+            "key": { "type": "string" },
+            "latest_version": { "type": ["string", "null"] }
+          }
+        },
+        "artifacts": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["name", "url", "sha256"],
+            "properties": {
+              "name": { "type": "string" },
+              "platform": { "type": ["string", "null"] },
+              "arch": { "type": ["string", "null"] },
+              "format": { "type": ["string", "null"] },
+              "url": { "type": "string", "pattern": "^https://github\\.com/" },
+              "sha256": { "type": ["string", "null"], "pattern": "^[0-9a-f]{64}$" },
+              "size": { "type": ["integer", "null"] }
+            }
+          }
+        },
+        "store": { "type": "object" }
+      }
+    }
+  }
+}

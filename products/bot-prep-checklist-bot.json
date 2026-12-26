@@ -1,0 +1,28 @@
+{
+  "id": "bot-prep-checklist-bot",
+  "name": "Prep Checklist Bot",
+  "catalog_only": true,
+  "catalog": {
+    "type": "bot",
+    "platforms": [
+      "web"
+    ],
+    "version": null,
+    "repo": "https://grok-bot.directory/bots/prep-checklist-bot",
+    "homepage": "https://www.veteranprepper.org/p/bots.html",
+    "download_url": "https://x.ai/bot/dH5CZQmbJz6h_XJH8trBT",
+    "install_method": "Choose Add in Grok Bot on the Bots page",
+    "update_check": {
+      "method": "hosted",
+      "note": "Shareable Grok bot: it runs on Grok Bot and updates there, with no version number published",
+      "latest_version": null
+    },
+    "verify_url": "https://x.ai/bot/dH5CZQmbJz6h_XJH8trBT",
+    "license": "Free",
+    "summary": "Free shareable Grok bot (Prepper and Homestead bots).",
+    "store": {
+      "suite": true,
+      "kind": "bot"
+    }
+  }
+}

@@ -1,0 +1,264 @@
+{
+  "id": "cybershield",
+  "name": "CyberShield",
+  "source": "/workspace/cybershield-1.4.1/repo",
+  "version": {
+    "file": "/workspace/cybershield-1.4.1/repo/cybershield/__init__.py",
+    "kind": "regex",
+    "regex": "^VERSION\\s*=\\s*'([^']+)'"
+  },
+  "version_equals": [
+    {
+      "file": "/workspace/cybershield-1.4.1/repo/cybershield/roothelper.py",
+      "regex": "^HELPER_VERSION\\s*=\\s*'([^']+)'"
+    }
+  ],
+  "stale_scan": {
+    "roots": [
+      "/workspace/cybershield-1.4.1/repo/cybershield",
+      "/workspace/cybershield-1.4.1/repo/flatpak"
+    ],
+    "patterns": [
+      "VERSION\\s*=\\s*'(\\d+\\.\\d+\\.\\d+)'",
+      "<release version=\"(\\d+\\.\\d+\\.\\d+)\""
+    ]
+  },
+  "artifacts": [
+    {
+      "path": "/workspace/cybershield-1.4.1/dl/CyberShield-{version}-x86_64.flatpak",
+      "target": "linux-x86_64"
+    },
+    {
+      "path": "/workspace/cybershield-1.4.1/dl/CyberShield-{version}-aarch64.flatpak",
+      "target": "linux-arm64"
+    },
+    {
+      "path": "/workspace/cybershield-1.4.1/dl/CyberShield-{version}-windows-x64-setup.exe",
+      "target": "windows-x64"
+    },
+    {
+      "path": "/workspace/cybershield-1.4.1/dl/CyberShield-{version}-windows-arm64-setup.exe",
+      "target": "windows-arm64"
+    },
+    {
+      "path": "/workspace/cybershield-1.4.1/dl/SHA256SUMS.txt",
+      "target": "checksums"
+    },
+    {
+      "path": "/workspace/unified-release-system/local-artifacts/cybershield/CyberShield-1.4.2-x64-Store.msix",
+      "target": "store-windows-x64",
+      "version_in_name": false
+    },
+    {
+      "path": "/workspace/unified-release-system/local-artifacts/cybershield/CyberShield-1.4.2-arm64-Store.msix",
+      "target": "store-windows-arm64",
+      "version_in_name": false
+    }
+  ],
+  "checksums": [
+    "/workspace/cybershield-1.4.1/dl/SHA256SUMS.txt"
+  ],
+  "required_targets": [
+    "linux-x86_64",
+    "linux-arm64",
+    "windows-x64",
+    "windows-arm64",
+    "store-windows-x64",
+    "store-windows-arm64"
+  ],
+  "edition_rules": [
+    {
+      "name": "CyberShield GitHub edition keeps Donate",
+      "artifact": "/workspace/cybershield-1.4.1/repo/cybershield",
+      "source_dir": true,
+      "files": [
+        "gui.py"
+      ],
+      "donate": "kept"
+    },
+    {
+      "name": "CyberShield Microsoft Store x64",
+      "artifact": "/workspace/unified-release-system/local-artifacts/cybershield/CyberShield-1.4.2-x64-Store.msix",
+      "files": [
+        "app/cybershield/*.py"
+      ],
+      "donate": "stripped",
+      "must_contain": [
+        "ms-windows-store://downloadsandupdates",
+        "Thank you for your purchase!",
+        "https://www.veteranprepper.org"
+      ],
+      "files_must_exist": [
+        "app/cybershield/defs.py"
+      ],
+      "msix_identity": {
+        "name": "veteranprepper.CyberShieldSecurityCenter"
+      },
+      "scan_binary": true,
+      "about_page_thank_you": true
+    },
+    {
+      "name": "CyberShield Microsoft Store arm64",
+      "artifact": "/workspace/unified-release-system/local-artifacts/cybershield/CyberShield-1.4.2-arm64-Store.msix",
+      "files": [
+        "app/cybershield/*.py"
+      ],
+      "donate": "stripped",
+      "must_contain": [
+        "ms-windows-store://downloadsandupdates",
+        "Thank you for your purchase!",
+        "https://www.veteranprepper.org"
+      ],
+      "files_must_exist": [
+        "app/cybershield/defs.py"
+      ],
+      "msix_identity": {
+        "name": "veteranprepper.CyberShieldSecurityCenter"
+      },
+      "scan_binary": true,
+      "about_page_thank_you": true
+    }
+  ],
+  "secret_scan": {
+    "roots": [
+      "/workspace/cybershield-1.4.1/repo"
+    ]
+  },
+  "build": {
+    "mode": "manual",
+    "note": "Linux flatpaks and Windows installers come from separate build scripts (flatpak/*.sh, assemble-arm.sh, packaging/windows); no single reproducible command is wired."
+  },
+  "test": {
+    "suites": [
+      {
+        "name": "test_141",
+        "command": [
+          "python3",
+          "-m",
+          "unittest",
+          "tests.test_141"
+        ],
+        "cwd": "/workspace/cybershield-1.4.1/repo",
+        "timeout": 900
+      },
+      {
+        "name": "test_security",
+        "command": [
+          "python3",
+          "-m",
+          "unittest",
+          "tests.test_security"
+        ],
+        "cwd": "/workspace/cybershield-1.4.1/repo",
+        "timeout": 900
+      }
+    ],
+    "note": "GUI smoke tests need a display and are not run here."
+  },
+  "audit": {
+    "dependency_note": "Python app with no dependency manifest; vendored wheels not audited",
+    "prior_reports": [
+      "/workspace/ms-store/cybershield/SECURITY-AUDIT.md"
+    ]
+  },
+  "live": {
+    "type": "github",
+    "repo": "venuspcs/cybershield"
+  },
+  "publish": [
+    {
+      "kind": "github-release",
+      "repo": "venuspcs/cybershield",
+      "tag": "v{version}"
+    },
+    {
+      "kind": "manual",
+      "name": "Microsoft Store Partner Center (CyberShield 9N83Z64J1FP6)",
+      "files": [
+        "/workspace/unified-release-system/local-artifacts/cybershield/CyberShield-1.4.2-x64-Store.msix",
+        "/workspace/unified-release-system/local-artifacts/cybershield/CyberShield-1.4.2-arm64-Store.msix"
+      ],
+      "steps": [
+        "Sign in to Partner Center and open CyberShield (9N83Z64J1FP6).",
+        "Start a new submission (Update).",
+        "Under Packages, upload the x64 and arm64 Store MSIX files and remove older packages.",
+        "Submit for certification only after Richard approves."
+      ]
+    }
+  ],
+  "release_state": "1.4.1 GitHub, 1.4.2 Store",
+  "why_its_free": {
+    "after_version": "1.4.1",
+    "editions": [
+      {
+        "kind": "free",
+        "artifact": "/workspace/cybershield-1.4.1/repo/cybershield",
+        "source_dir": true,
+        "files": [
+          "*.py"
+        ]
+      },
+      {
+        "kind": "paid",
+        "artifact": "/workspace/unified-release-system/local-artifacts/cybershield/CyberShield-1.4.2-x64-Store.msix",
+        "files": [
+          "app/cybershield/*.py"
+        ]
+      },
+      {
+        "kind": "paid",
+        "artifact": "/workspace/unified-release-system/local-artifacts/cybershield/CyberShield-1.4.2-arm64-Store.msix",
+        "files": [
+          "app/cybershield/*.py"
+        ]
+      }
+    ]
+  },
+  "catalog": {
+    "type": "software",
+    "platforms": [
+      "linux",
+      "windows"
+    ],
+    "version": "1.4.1",
+    "homepage": "https://www.veteranprepper.org/p/cybershield-10-free-security-for.html",
+    "github": {
+      "repo": "venuspcs/cybershield"
+    },
+    "assets": [
+      {
+        "name": "CyberShield-1.4.1-x86_64.flatpak",
+        "platform": "linux",
+        "arch": "x86_64",
+        "format": "flatpak-bundle"
+      },
+      {
+        "name": "CyberShield-1.4.1-aarch64.flatpak",
+        "platform": "linux",
+        "arch": "aarch64",
+        "format": "flatpak-bundle"
+      },
+      {
+        "name": "CyberShield-1.4.1-windows-x64-setup.exe",
+        "platform": "windows",
+        "arch": "x64",
+        "format": "exe"
+      },
+      {
+        "name": "CyberShield-1.4.1-windows-arm64-setup.exe",
+        "platform": "windows",
+        "arch": "arm64",
+        "format": "exe"
+      }
+    ],
+    "primary_asset": "CyberShield-1.4.1-x86_64.flatpak",
+    "install_method": "flatpak install --user ./CyberShield-1.4.1-x86_64.flatpak (Linux); run the setup exe (Windows)",
+    "license": "Free",
+    "summary": "Free security app: malware scans, firewall, break-in alerts and rootkit check.",
+    "store": {
+      "suite": true,
+      "kind": "flatpak",
+      "flatpak_id": "io.github.venuspcs.CyberShield"
+    }
+  }
+}

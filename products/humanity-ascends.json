@@ -1,0 +1,95 @@
+{
+  "id": "humanity-ascends",
+  "name": "Humanity Ascends",
+  "source": "/workspace/humanity-ascends/project",
+  "version": {
+    "file": "/workspace/humanity-ascends/project/project.godot",
+    "kind": "regex",
+    "regex": "^config/version=\"([^\"]+)\""
+  },
+  "artifacts": [
+    {
+      "path": "/workspace/humanity-ascends/releases/v0.2.5-beta-dist/HumanityAscends-v0.2.5-beta-linux-x86_64.tar.gz",
+      "target": "linux-x86_64",
+      "version_in_name": false
+    },
+    {
+      "path": "/workspace/humanity-ascends/releases/v0.2.5-beta-dist/HumanityAscends-v0.2.5-beta-windows-x86_64.zip",
+      "target": "windows-x64",
+      "version_in_name": false
+    },
+    {
+      "path": "/workspace/humanity-ascends/releases/v0.2.5-beta-dist/SHA256SUMS.txt",
+      "target": "checksums"
+    }
+  ],
+  "checksums": [
+    "/workspace/humanity-ascends/releases/v0.2.5-beta-dist/SHA256SUMS.txt"
+  ],
+  "secret_scan": {
+    "roots": [
+      "/workspace/humanity-ascends/project"
+    ]
+  },
+  "build": {
+    "mode": "manual",
+    "note": "Godot export (tools/Godot_v4.3-stable_linux.x86_64); export presets exist, no wrapper script wired."
+  },
+  "test": {
+    "suites": [],
+    "note": "no automated test suite found"
+  },
+  "audit": {
+    "dependency_note": "Godot game"
+  },
+  "live": {
+    "type": "github",
+    "repo": "venuspcs/humanity-ascends-beta",
+    "tag_prefix": "v"
+  },
+  "publish": [
+    {
+      "kind": "github-release",
+      "repo": "venuspcs/humanity-ascends-beta",
+      "tag": "v{version}-beta"
+    }
+  ],
+  "release_state": "0.2.5 public beta",
+  "catalog": {
+    "type": "software",
+    "platforms": [
+      "linux",
+      "windows"
+    ],
+    "version": "0.2.5",
+    "homepage": "https://www.veteranprepper.org/p/games.html",
+    "github": {
+      "repo": "venuspcs/humanity-ascends-beta",
+      "tag": "v0.2.5-beta",
+      "allow_prerelease": true,
+      "strip_suffix": "-beta"
+    },
+    "assets": [
+      {
+        "name": "HumanityAscends-v0.2.5-beta-linux-x86_64.tar.gz",
+        "platform": "linux",
+        "arch": "x86_64",
+        "format": "tar"
+      },
+      {
+        "name": "HumanityAscends-v0.2.5-beta-windows-x86_64.zip",
+        "platform": "windows",
+        "arch": "x86_64",
+        "format": "zip"
+      }
+    ],
+    "primary_asset": "HumanityAscends-v0.2.5-beta-linux-x86_64.tar.gz",
+    "install_method": "Unpack the archive and run the game",
+    "license": "Free public beta",
+    "summary": "Humanity Ascends public beta, an indie strategy game.",
+    "store": {
+      "suite": false,
+      "kind": "link"
+    }
+  }
+}

@@ -1,0 +1,2003 @@
+#!/usr/bin/env python3
+"""VeteranPrepper release system: one command-line tool for every product.
+
+Commands: status | check | build | test | audit | package | publish | record-muse | keys | products
+Run  ./release --help  or read README.md.
+Python 3 standard library only. Never publishes unless every gate and Richard's approval match the exact artifact hashes,
+and even then only when --execute is given. Commands added in 1.0.0: catalog | verify-catalog | security-scan.
+"""
+import argparse, datetime, fnmatch, glob, hashlib, json, os, re, secrets, shutil, stat, subprocess, sys, tarfile, tempfile, zipfile
+import urllib.request, urllib.error
+
+HERE = os.path.dirname(os.path.realpath(__file__))
+PRODUCTS = os.environ.get("RS_PRODUCTS", os.path.join(HERE, "products"))
+STATE = os.environ.get("RS_STATE", os.path.join(HERE, "state"))
+OUT = os.environ.get("RS_OUT", os.path.join(HERE, "out"))
+APPROVALS = os.environ.get("RS_APPROVALS", os.path.join(HERE, "approvals"))
+MUSE = os.environ.get("RS_MUSE", os.path.join(HERE, "muse"))
+KEY_BACKUP = os.environ.get("RS_KEY_BACKUP", "/workspace/secrets/key-backup")
+REAL_PUBLISH_ENABLED = True   # live publishing is on, but only with --execute and only after every gate, Muse and Richard's approval match
+CATALOG_KEY = os.environ.get("RS_CATALOG_KEY", "/workspace/secrets/catalog-signing/catalog-signing.key")
+CATALOG_PUB = os.path.join(HERE, "keys", "catalog-signing.pub")
+GATES = ("check", "test", "audit")
+CHECKSUM_RE = re.compile(r"(^|/)(SHA256SUMS[^/]*|.*\.sha256|.*\.sig|.*\.asc)$", re.I)
+TEXT_EXT = {".py", ".js", ".mjs", ".cjs", ".ts", ".tsx", ".json", ".html", ".css", ".md", ".txt", ".sh", ".xml", ".yml", ".yaml",
+            ".toml", ".cfg", ".ini", ".cs", ".go", ".gd", ".desktop", ".wxs", ".gradle", ".properties", ".ps1", ".cmd", ""}
+
+# ---------------------------------------------------------------- helpers
+def now():
+    return datetime.datetime.now().astimezone().isoformat(timespec="seconds")
+
+def sha256_file(p):
+    h = hashlib.sha256()
+    with open(p, "rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+def expand(s, version):
+    return str(s).replace("{version}", version or "")
+
+def run(cmd, cwd=None, env=None, timeout=3600, input_bytes=None):
+    try:
+        p = subprocess.run(cmd, cwd=cwd, env=env, timeout=timeout, input=input_bytes, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        return p.returncode, p.stdout.decode("utf-8", "replace")
+    except FileNotFoundError as e:
+        return 127, str(e)
+    except subprocess.TimeoutExpired:
+        return 124, "timed out"
+
+def load_products():
+    out = {}
+    for f in sorted(glob.glob(os.path.join(PRODUCTS, "*.json"))):
+        with open(f) as fh:
+            m = json.load(fh)
+        m["_file"] = f
+        out[m["id"]] = m
+    return out
+
+def get_product(pid):
+    ps = load_products()
+    if pid not in ps:
+        sys.exit("unknown product '%s'. Known: %s" % (pid, ", ".join(ps)))
+    return ps[pid]
+
+def read_version(m):
+    if "version" not in m:
+        return (m.get("catalog") or {}).get("version")
+    v = m["version"]
+    path = v["file"]
+    if not os.path.isfile(path):
+        return None
+    txt = open(path, encoding="utf-8", errors="replace").read()
+    kind = v.get("kind", "text")
+    if kind == "json":
+        try:
+            d = json.loads(txt)
+            for k in v.get("key", "version").split("."):
+                d = d[k]
+            return str(d).strip()
+        except Exception:
+            return None
+    if kind == "regex":
+        mm = re.search(v["regex"], txt, re.M)
+        return mm.group(1).strip() if mm else None
+    return txt.strip()
+
+def artifacts_of(m, version):
+    res = []
+    for a in m.get("artifacts", []):
+        a = dict(a)
+        a["path"] = expand(a["path"], version)
+        res.append(a)
+    return res
+
+def artifact_hashes(m, version):
+    """{path: sha256 or None if missing}"""
+    h = {}
+    for a in artifacts_of(m, version):
+        p = a["path"]
+        h[p] = sha256_file(p) if os.path.isfile(p) else None
+    return h
+
+def bind_hash(hashes):
+    return hashlib.sha256(json.dumps(hashes, sort_keys=True).encode()).hexdigest()
+
+def is_checksum_file(name):
+    return bool(CHECKSUM_RE.search(name))
+
+def state_dir(pid):
+    d = os.path.join(STATE, pid)
+    os.makedirs(d, exist_ok=True)
+    return d
+
+def save_gate(pid, gate, record):
+    d = state_dir(pid)
+    stamp = datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
+    for name in ("%s-%s.json" % (gate, stamp), "%s-latest.json" % gate):
+        with open(os.path.join(d, name), "w") as f:
+            json.dump(record, f, indent=2)
+
+def load_gate(pid, gate):
+    p = os.path.join(STATE, pid, "%s-latest.json" % gate)
+    if not os.path.isfile(p):
+        return None
+    try:
+        return json.load(open(p))
+    except Exception:
+        return None
+
+class Report:
+    def __init__(self, title):
+        self.title = title
+        self.rows = []  # (level, text)
+    def ok(self, t): self.rows.append(("PASS", t))
+    def warn(self, t): self.rows.append(("WARN", t))
+    def fail(self, t): self.rows.append(("FAIL", t))
+    def info(self, t): self.rows.append(("INFO", t))
+    @property
+    def passed(self):
+        return not any(l == "FAIL" for l, _ in self.rows)
+    def counts(self):
+        c = {"PASS": 0, "WARN": 0, "FAIL": 0}
+        for l, _ in self.rows:
+            if l in c: c[l] += 1
+        return c
+    def show(self, quiet_pass=False):
+        print("== " + self.title)
+        for l, t in self.rows:
+            if quiet_pass and l == "PASS":
+                continue
+            print("  %-4s %s" % (l, t))
+        c = self.counts()
+        print("  -> %s  (%d pass, %d warn, %d fail)" % ("PASS" if self.passed else "FAIL", c["PASS"], c["WARN"], c["FAIL"]))
+
+def binary_text(data):
+    """Printable ASCII plus UTF-16LE strings from a binary, for marker searches.
+    UTF-8 text is kept intact (curly apostrophes become plain ones) so markers are not split."""
+    u = data.decode("utf-8", "ignore").replace("\u2019", "'")
+    a = b" ".join(re.findall(rb"[\x20-\x7e]{4,}", data)).decode("ascii", "replace") + "\n" + "".join(ch if (ch.isprintable() or ch == "\n") else " " for ch in u)
+    u = b"".join(re.findall(rb"(?:[\x20-\x7e]\x00){4,}", data)).decode("utf-16le", "replace")
+    return a + "\n" + u
+
+class GzipStream:
+    """A gzip-compressed image (e.g. a .wsl rootfs tar). Exposes the decompressed stream as one member."""
+    kind = "gz"
+    def __init__(self, path):
+        self.path = path
+    def names(self):
+        return ["<gzip-stream>"]
+    def find(self, pattern):
+        return self.names()
+    def read(self, name):
+        return b""
+    def scan_markers(self, markers):
+        """Stream-decompress and return the set of markers found (constant memory)."""
+        import gzip
+        found, prev = set(), b""
+        pats = {mk: mk.encode("utf-8") for mk in markers}
+        with gzip.open(self.path, "rb") as f:
+            while True:
+                b = f.read(8 << 20)
+                if not b:
+                    break
+                buf = prev + b
+                for mk, pb in pats.items():
+                    if mk not in found and pb in buf:
+                        found.add(mk)
+                prev = buf[-256:]
+        return found
+    def close(self):
+        pass
+
+class SourceDir:
+    """Treat a source folder like an archive (reads text files in place)."""
+    kind = "dir"
+    def __init__(self, root):
+        self.root = root
+    def names(self):
+        if os.path.isfile(self.root):
+            return [os.path.basename(self.root)]
+        return [os.path.relpath(p, self.root) for p in iter_files(self.root, [])]
+    def read(self, name):
+        p = self.root if os.path.isfile(self.root) else os.path.join(self.root, name)
+        with open(p, "rb") as f:
+            return f.read()
+    def find(self, pattern):
+        return [n for n in self.names() if fnmatch.fnmatch(n, pattern)]
+    def close(self):
+        pass
+
+WHY_ITS_FREE_URL = "https://www.veteranprepper.org/p/why-its-free.html"
+OLD_SUPPORT_UI = [r"github\.com/sponsors/", r"\bDonate\b", r"\bContribute\b", r"cash\.app", r"\bvenmo\b", r"paypal\.me", r"paypal\.com/donate"]
+
+def vtuple(v):
+    return tuple(int(x) for x in re.findall(r"\d+", v or ""))
+
+def why_its_free_checks(m, version, rep, publish_time=False):
+    """Dec 24 11:42 AM rule: future FREE builds carry one 'Why it's free' sentence/button linking to
+    WHY_ITS_FREE_URL and no Donate/Contribute/Sponsor/cash.app/venmo UI. PAID builds carry neither.
+    Applies only to versions newer than rule['after_version'] (already-released versions are not failed)."""
+    rule = m.get("why_its_free")
+    if not rule:
+        return
+    after = rule.get("after_version", "")
+    if not (vtuple(version) > vtuple(after)):
+        rep.info("'Why it's free' rule: applies to versions after %s; %s is not checked against it" % (after, version))
+        return
+    for ed in rule.get("editions", []):
+        art = expand(ed["artifact"], version)
+        kind = ed.get("kind", "free")
+        if ed.get("source_dir"):
+            arc = SourceDir(art)
+        elif not os.path.exists(art):
+            rep.fail("'Why it's free' (%s): missing %s" % (kind, art)); continue
+        else:
+            arc = Archive(art)
+        try:
+            blob = {}
+            if getattr(arc, "kind", "") == "gz":
+                blob["<gzip-stream>"] = "\n".join(sorted(arc.scan_markers([WHY_ITS_FREE_URL, "Why it's free"])))
+                rep.warn("'Why it's free' (%s): gzip image scanned for the link only; leftover Donate text inside an OS image needs a manual look" % kind)
+            else:
+                for f in text_members(arc, ed.get("files", ["*"])):
+                    try:
+                        blob[f] = arc.read(f).decode("utf-8", "replace")
+                    except Exception:
+                        pass
+                if ed.get("scan_binary"):
+                    for f in arc.names():
+                        if f in blob or f.endswith("/"):
+                            continue
+                        try:
+                            data = arc.read(f)
+                        except Exception:
+                            continue
+                        if len(data) <= 400 << 20:
+                            blob[f] = binary_text(data)
+            blob = {f: t.replace('\u2019', "'").replace('&#8217;', "'").replace('&rsquo;', "'").replace('&#39;', "'") for f, t in blob.items()}
+            alltext = "\n".join(blob.values())
+            probs = []
+            has_link = WHY_ITS_FREE_URL in alltext
+            if kind == "free":
+                if not has_link:
+                    probs.append("missing link to %s" % WHY_ITS_FREE_URL)
+                if ed.get("require_button", True) and "Why it's free" not in alltext and "Why It&#39;s Free" not in alltext:
+                    probs.append("missing 'Why it's free' button text")
+            else:
+                if has_link or "Why it's free" in alltext:
+                    probs.append("paid build carries the 'Why it's free' link/button")
+            leftover = []
+            for pat in OLD_SUPPORT_UI:
+                for f, t in blob.items():
+                    for line in t.splitlines():
+                        if re.search(pat, line, re.I) and WHY_ITS_FREE_URL not in line:
+                            leftover.append("%s in %s" % (pat.replace("\\b", "").replace("\\.", "."), f))
+                            break
+            if leftover:
+                probs.append("leftover Donate/Contribute/Sponsor/payment UI: " + "; ".join(sorted(set(leftover))[:4]))
+            if probs:
+                for x in probs:
+                    rep.fail("'Why it's free' rule, %s edition (%s): %s" % (kind, os.path.basename(art), x))
+            else:
+                rep.ok("'Why it's free' rule, %s edition (%s): satisfied" % (kind, os.path.basename(art)))
+        finally:
+            arc.close()
+
+def why_its_free_page_check(m, version, rep):
+    rule = m.get("why_its_free")
+    if not rule or not (vtuple(version) > vtuple(rule.get("after_version", ""))):
+        return None
+    url = rule.get("url", WHY_ITS_FREE_URL)
+    try:
+        req = urllib.request.Request(url, headers={"User-Agent": "release-system"}, method="GET")
+        code = urllib.request.urlopen(req, timeout=20).status
+    except urllib.error.HTTPError as e:
+        code = e.code
+    except Exception as e:
+        rep.fail("publish-time check: cannot reach %s (%s)" % (url, type(e).__name__)); return False
+    if code == 200:
+        rep.ok("publish-time check: %s is live (HTTP 200)" % url); return True
+    rep.fail("publish-time check: %s returns HTTP %s (page not live yet)" % (url, code)); return False
+
+# ---------------------------------------------------------------- archive reading (in place, no extraction to disk)
+class Archive:
+    """Read files inside an artifact without unpacking it to disk. Supports zip/msix/apk/aab/jar, tar(.gz), flatpak bundles."""
+    def __init__(self, path):
+        self.path = path
+        self.kind = None
+        self.z = None
+        self.t = None
+        self.tmp = None
+        self.repo = None
+        self.ref = None
+        low = path.lower()
+        if zipfile.is_zipfile(path):
+            self.kind = "zip"; self.z = zipfile.ZipFile(path)
+        elif low.endswith((".tar.gz", ".tgz", ".tar", ".tar.xz", ".tar.bz2")) or tarfile.is_tarfile(path):
+            self.kind = "tar"; self.t = tarfile.open(path)
+        else:
+            with open(path, "rb") as f:
+                magic = f.read(8)
+            if magic == b"flatpak\0":
+                self.kind = "flatpak"
+                self.tmp = tempfile.mkdtemp(prefix="rs-fp-", dir="/tmp")
+                self.repo = os.path.join(self.tmp, "repo")
+                rc, o = run(["ostree", "--repo=" + self.repo, "init", "--mode=archive-z2"])
+                rc, o = run(["flatpak", "build-import-bundle", self.repo, path], timeout=1800)
+                rc2, refs = run(["ostree", "--repo=" + self.repo, "refs"])
+                refs = [r for r in refs.split() if r.startswith("app/")]
+                if rc != 0 or not refs:
+                    raise RuntimeError("cannot import flatpak bundle: " + o[-300:])
+                self.ref = refs[0]
+            else:
+                self.kind = "raw"
+
+    def names(self):
+        if self.kind == "zip":
+            return self.z.namelist()
+        if self.kind == "tar":
+            return self.t.getnames()
+        if self.kind == "flatpak":
+            rc, o = run(["ostree", "--repo=" + self.repo, "ls", "-R", self.ref, "/"])
+            out = []
+            for line in o.splitlines():
+                parts = line.split()
+                if len(parts) >= 2 and parts[-1].startswith("/"):
+                    out.append(parts[-1].lstrip("/"))
+            return out
+        return [os.path.basename(self.path)]
+
+    def read(self, name):
+        if self.kind == "zip":
+            return self.z.read(name)
+        if self.kind == "tar":
+            f = self.t.extractfile(name)
+            return f.read() if f else b""
+        if self.kind == "flatpak":
+            p = subprocess.run(["ostree", "--repo=" + self.repo, "cat", self.ref, "/" + name], stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+            if p.returncode != 0:
+                raise KeyError(name)
+            return p.stdout
+        with open(self.path, "rb") as f:
+            return f.read()
+
+    def find(self, pattern):
+        return [n for n in self.names() if fnmatch.fnmatch(n, pattern) or fnmatch.fnmatch("/" + n, pattern)]
+
+    def close(self):
+        try:
+            if self.z: self.z.close()
+            if self.t: self.t.close()
+        finally:
+            if self.tmp and os.path.isdir(self.tmp) and os.path.basename(self.tmp).startswith("rs-fp-"):
+                shutil.rmtree(self.tmp)
+
+def text_members(arc, patterns):
+    names = []
+    for pat in patterns:
+        names += arc.find(pat)
+    return sorted(set(names))
+
+# ---------------------------------------------------------------- checks
+SKIP_DIRS = {"node_modules", ".git", "__pycache__", ".tools", "venv", ".venv", "site-packages", "dist-server", "dist-client"}
+
+def iter_files(root, excludes):
+    if os.path.isfile(root):
+        yield root; return
+    for dp, dns, fns in os.walk(root):
+        dns[:] = [d for d in dns if d not in SKIP_DIRS and not any(fnmatch.fnmatch(os.path.join(dp, d), e) for e in excludes)]
+        for fn in fns:
+            p = os.path.join(dp, fn)
+            if any(fnmatch.fnmatch(p, e) for e in excludes):
+                continue
+            yield p
+
+SECRET_PATTERNS = [
+    ("private key block", re.compile(r"-----BEGIN (?:RSA |EC |DSA |OPENSSH |ENCRYPTED |PGP )?PRIVATE KEY(?: BLOCK)?-----")),
+    ("GitHub token", re.compile(r"\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{36}\b|\bgithub_pat_[A-Za-z0-9_]{50,}")),
+    ("AWS access key id", re.compile(r"\bAKIA[0-9A-Z]{16}\b")),
+    ("Slack token", re.compile(r"\bxox[baprs]-[A-Za-z0-9-]{10,}")),
+    ("Stripe live secret", re.compile(r"\b[sr]k_live_[A-Za-z0-9]{16,}")),
+    ("Google API key", re.compile(r"\bAIza[0-9A-Za-z_\-]{35}\b")),
+    ("OpenAI-style key", re.compile(r"\bsk-[A-Za-z0-9]{32,}\b")),
+    ("Cloudflare/Resend style token", re.compile(r"\bre_[A-Za-z0-9]{8}_[A-Za-z0-9]{16,}\b")),
+]
+SENSITIVE_NAMES = re.compile(r"(^|/)(\.env(\..*)?|\.dev\.vars|pass(word)?\.txt|.*\.p12|.*\.pfx|.*\.jks|.*\.keystore|id_rsa|id_ed25519|.*private.*key.*|.*signing.*key.*)$", re.I)
+
+def secret_scan(roots, excludes, allow):
+    findings = []
+    for root in roots:
+        if not os.path.exists(root):
+            findings.append((root, 0, "scan root missing")); continue
+        for p in iter_files(root, excludes):
+            rel = p
+            if any(fnmatch.fnmatch(p, a) for a in allow):
+                continue
+            if SENSITIVE_NAMES.search(p):
+                findings.append((rel, 0, "sensitive file name inside source/artifacts"))
+            ext = os.path.splitext(p)[1].lower()
+            if ext not in TEXT_EXT:
+                continue
+            try:
+                if os.path.getsize(p) > 5 << 20:
+                    continue
+                data = open(p, "rb").read()
+            except Exception:
+                continue
+            if b"\0" in data[:4096]:
+                continue
+            for i, line in enumerate(data.decode("utf-8", "replace").splitlines(), 1):
+                for label, rx in SECRET_PATTERNS:
+                    if rx.search(line):
+                        findings.append((rel, i, label))
+    return findings
+
+def version_checks(m, version, rep):
+    v = m["version"]
+    rep.ok("version %s from source of truth %s" % (version, v["file"]))
+    base = tuple(version.split(".")[:3])
+    for e in m.get("version_equals", []):
+        path = expand(e["file"], version)
+        if not os.path.isfile(path):
+            rep.fail("version file missing: %s" % path); continue
+        txt = open(path, encoding="utf-8", errors="replace").read()
+        if e.get("kind") == "json":
+            try:
+                d = json.loads(txt)
+                for k in e.get("key", "version").split("."):
+                    d = d[k]
+                got = str(d).strip()
+            except Exception:
+                got = None
+        else:
+            mm = re.search(e.get("regex", r"^\s*(\S+)"), txt, re.M)
+            got = mm.group(1).strip() if mm else None
+        exp = expand(e.get("expect", "{version}"), version)
+        if got == exp or (e.get("prefix_ok") and got and got.startswith(exp)):
+            rep.ok("%s says %s" % (path, got))
+        else:
+            rep.fail("stale/mismatched version in %s: found %s, expected %s" % (path, got, exp))
+    # stale hardcoded versions
+    stale = m.get("stale_scan", {})
+    pats = stale.get("patterns", [])
+    allow = stale.get("allow", [])
+    excludes = stale.get("exclude", [])
+    hits = 0
+    for root in stale.get("roots", []):
+        for p in iter_files(root, excludes):
+            if os.path.splitext(p)[1].lower() not in TEXT_EXT:
+                continue
+            try:
+                if os.path.getsize(p) > 5 << 20: continue
+                lines = open(p, encoding="utf-8", errors="replace").read().splitlines()
+            except Exception:
+                continue
+            newest_only = p.endswith(".metainfo.xml")
+            seen_release = False
+            for i, line in enumerate(lines, 1):
+                for pat in pats:
+                    for mm in re.finditer(pat, line):
+                        if newest_only:
+                            if seen_release:
+                                continue
+                            seen_release = True
+                        found = mm.group(1)
+                        if tuple(found.split(".")[:3]) != base and not any(fnmatch.fnmatch(p, a) for a in allow):
+                            rep.fail("stale hardcoded version %s at %s:%d (source of truth is %s)" % (found, p, i, version))
+                            hits += 1
+    if pats and hits == 0:
+        rep.ok("no stale hardcoded version strings in %s" % ", ".join(stale.get("roots", [])))
+
+def parse_sums(path):
+    out = {}
+    for line in open(path, errors="replace"):
+        parts = line.strip().split(None, 1)
+        if len(parts) == 2 and re.fullmatch(r"[0-9a-fA-F]{64}", parts[0]):
+            out[os.path.basename(parts[1].lstrip("*").strip())] = parts[0].lower()
+    return out
+
+def check_artifacts(m, version, rep, hashes):
+    arts = artifacts_of(m, version)
+    present = []
+    for a in arts:
+        p = a["path"]
+        label = "%s%s" % (os.path.basename(p), (" [%s]" % a["target"]) if a.get("target") else "")
+        if hashes.get(p) is None:
+            (rep.warn if a.get("optional") else rep.fail)("artifact missing: %s%s" % (p, " (optional)" if a.get("optional") else ""))
+            continue
+        present.append(a)
+        rep.ok("artifact present: %s sha256 %s" % (label, hashes[p][:16]))
+        if a.get("sha256") and a["sha256"] != hashes[p]:
+            rep.fail("artifact hash differs from manifest pin: %s" % p)
+        if a.get("version_in_name", True) and not is_checksum_file(os.path.basename(p)) and version not in os.path.basename(p):
+            exp = a.get("name_version")
+            if not (exp and expand(exp, version) in os.path.basename(p)):
+                rep.warn("artifact name does not carry version %s: %s" % (version, os.path.basename(p)))
+    for s in m.get("checksums", []):
+        sp = expand(s, version)
+        if not os.path.isfile(sp):
+            rep.fail("checksum file missing: %s" % sp); continue
+        sums = parse_sums(sp)
+        bad = 0
+        for a in present:
+            b = os.path.basename(a["path"])
+            if b in sums:
+                if sums[b] != hashes[a["path"]]:
+                    rep.fail("checksum mismatch for %s in %s" % (b, sp)); bad += 1
+            elif os.path.dirname(a["path"]) == os.path.dirname(sp) and not is_checksum_file(b):
+                rep.warn("%s not listed in %s" % (b, sp))
+        # entries in the sums file that no longer match files next to it
+        for b, h in sums.items():
+            fp = os.path.join(os.path.dirname(sp), b)
+            if os.path.isfile(fp) and sha256_file(fp) != h:
+                rep.fail("checksum file %s is stale for %s" % (sp, b)); bad += 1
+        if not bad:
+            rep.ok("checksums verified: %s" % sp)
+    for tgt in m.get("required_targets", []):
+        if not any(a.get("target") == tgt for a in present):
+            rep.fail("required target missing: %s" % tgt)
+    if m.get("required_targets"):
+        rep.info("required targets: %s" % ", ".join(m["required_targets"]))
+    for bad in m.get("forbidden_targets", []):
+        if any(a.get("target") == bad for a in present):
+            rep.fail("forbidden target present: %s" % bad)
+    return present
+
+DONATE_MARKERS = [r"Donate on GitHub Sponsors", r"github\.com/sponsors/venuspcs", r"donate-link", r"❤\s*Donate", r">\s*Donate\s*<", r"['\"]❤?\s*Donate['\"]"]
+
+def has_donate(text):
+    return any(re.search(p, text) for p in DONATE_MARKERS)
+
+def edition_checks(m, version, rep):
+    for rule in m.get("edition_rules", []):
+        art = expand(rule["artifact"], version)
+        name = rule.get("name", os.path.basename(art))
+        if rule.get("gzip_stream"):
+            arc = GzipStream(art)
+        elif rule.get("source_dir"):
+            arc = SourceDir(art)
+        elif not os.path.isfile(art):
+            (rep.warn if rule.get("optional") else rep.fail)("edition rule '%s': artifact missing %s" % (name, art)); continue
+        else:
+            try:
+                arc = Archive(art)
+            except Exception as e:
+                rep.fail("edition rule '%s': cannot read %s: %s" % (name, art, e)); continue
+        try:
+            files = text_members(arc, rule.get("files", ["*"]))
+            blob = {}
+            for f in files:
+                try:
+                    blob[f] = arc.read(f).decode("utf-8", "replace")
+                except Exception:
+                    pass
+            if rule.get("gzip_stream"):
+                want = list(rule.get("donate_markers") or []) + list(rule.get("must_contain", []))
+                hits = arc.scan_markers(want) if want else set()
+                blob["<gzip-stream>"] = chr(10).join(sorted(hits))
+            elif rule.get("scan_binary"):
+                for f in arc.names():
+                    if f in blob or f.endswith("/"):
+                        continue
+                    try:
+                        data = arc.read(f)
+                    except Exception:
+                        continue
+                    if len(data) > 400 << 20:
+                        continue
+                    blob[f] = binary_text(data)
+            alltext = "\n".join(blob.values())
+            probs = []
+            markers = rule.get("donate_markers")
+            dseen = (any(mk in alltext for mk in markers) if markers else has_donate(alltext))
+            dwhere = [f for f, t in blob.items() if (any(mk in t for mk in markers) if markers else has_donate(t))]
+            if rule.get("donate") in ("kept", "required") and not dseen:
+                probs.append("Donate button missing but this edition must have Donate")
+            if rule.get("donate") == "required":
+                for s_ in rule.get("bottom_right_markers", []):
+                    if s_ not in alltext:
+                        probs.append("always-visible bottom-right Donate marker missing: %r" % s_)
+                for s_ in rule.get("first_run_markers", []):
+                    if s_ not in alltext:
+                        probs.append("first-run-only About/Donate marker missing: %r" % s_)
+            if rule.get("no_license_gate"):
+                hit = [x for x in rule.get("license_gate_markers", ["license-gate", "Activate License"]) if x in alltext]
+                if hit:
+                    where = [f for f, t in blob.items() if any(x in t for x in hit)]
+                    probs.append("license key gate still present (%s) in %s" % (", ".join(hit), ", ".join(where[:3])))
+            if rule.get("no_price_text"):
+                prices = sorted(set(re.findall(rule.get("price_regex", r"\$\d+\.\d\d"), alltext)))
+                if prices:
+                    where = [f for f, t in blob.items() if re.search(rule.get("price_regex", r"\$\d+\.\d\d"), t)]
+                    probs.append("price text still present (%s) in %s" % (", ".join(prices), ", ".join(where[:3])))
+            if rule.get("donate") == "stripped" and dseen:
+                probs.append("Donate UI still present in Store build (%s)" % ", ".join(dwhere[:3]))
+            if rule.get("donate") == "none" and dseen:
+                probs.append("Donate found but this product must have no Donate (%s)" % ", ".join(dwhere[:3]))
+            for s in rule.get("must_contain", []):
+                if expand(s, version) not in alltext:
+                    probs.append("missing required text %r" % s)
+            for s in rule.get("must_not_contain", []):
+                if expand(s, version) in alltext:
+                    where = [f for f, t in blob.items() if expand(s, version) in t]
+                    probs.append("forbidden text %r present (%s)" % (s, ", ".join(where[:3])))
+            for pat in rule.get("files_must_exist", []):
+                if not arc.find(pat):
+                    probs.append("required file missing inside artifact: %s" % pat)
+            for pat in rule.get("files_must_not_exist", []):
+                hit = arc.find(pat)
+                if hit:
+                    probs.append("file must not ship in this edition: %s" % ", ".join(hit[:3]))
+            if rule.get("version_inside"):
+                vi = rule["version_inside"]
+                hits = arc.find(vi["file"])
+                exp = expand(vi.get("expect", "{version}"), version)
+                if not hits:
+                    probs.append("version file not found inside artifact: %s" % vi["file"])
+                else:
+                    raw = arc.read(hits[0])
+                    t = raw.decode("utf-8", "replace") if b"\x00" not in raw[:4096] else binary_text(raw)
+                    rx = expand(vi.get("regex", r'"version"\s*:\s*"([^"]+)"'), version)
+                    mm = re.search(rx, t)
+                    if mm is None:
+                        got = None
+                    elif mm.groups():
+                        got = mm.group(1)
+                    else:
+                        got = exp if mm.group(0) else None
+                    if got != exp and not (got and vi.get("prefix_ok") and got.startswith(exp)):
+                        probs.append("inside artifact %s says version %s, expected %s" % (hits[0], got, exp))
+            if rule.get("msix_identity"):
+                mi = rule["msix_identity"]
+                hits = [n for n in arc.names() if n.lower() == "appxmanifest.xml"]
+                s = arc.read(hits[0]).decode("utf-8-sig", "replace") if hits else ""
+                idn = re.search(r'<Identity[^>]*\bName="([^"]+)"', s)
+                ver = re.search(r'<Identity[^>]*\bVersion="([^"]+)"', s)
+                if mi.get("name") and (not idn or idn.group(1) != mi["name"]):
+                    probs.append("MSIX identity %s, expected %s" % (idn.group(1) if idn else None, mi["name"]))
+                if mi.get("version"):
+                    exp = expand(mi["version"], version)
+                    if not ver or ver.group(1) != exp:
+                        probs.append("MSIX version %s, expected %s" % (ver.group(1) if ver else None, exp))
+            if probs:
+                for p in probs:
+                    rep.fail("edition '%s' (%s): %s" % (name, os.path.basename(art), p))
+            else:
+                rep.ok("edition '%s' (%s): rules satisfied" % (name, os.path.basename(art)))
+            for w in rule.get("warn_if_contains", []):
+                if w in alltext:
+                    where = [f for f, t in blob.items() if w in t]
+                    rep.warn("edition '%s': %r present (%s) - review" % (name, w, ", ".join(where[:3])))
+        finally:
+            arc.close()
+
+def android_checks(m, version, rep):
+    a = m.get("android")
+    if not a:
+        return
+    tools = a.get("build_tools", "/workspace/neighborhood-android/.tools/android-16")
+    java = a.get("java_home", "/workspace/neighborhood-android/.tools/jdk-21.0.13.1+2")
+    env = dict(os.environ, JAVA_HOME=java, PATH=java + "/bin:" + os.environ.get("PATH", ""))
+    codes = {}
+    for art in [expand(x, version) for x in a.get("apks", [])]:
+        if not os.path.isfile(art):
+            rep.fail("android: APK missing %s" % art); continue
+        rc, o = run([os.path.join(tools, "aapt"), "dump", "badging", art])
+        mm = re.search(r"package: name='([^']+)' versionCode='(\d+)' versionName='([^']+)'", o)
+        if not mm:
+            rep.fail("android: cannot read package info from %s" % art); continue
+        pkg, code, vname = mm.group(1), int(mm.group(2)), mm.group(3)
+        if pkg == a["package_id"]:
+            rep.ok("android: package id %s" % pkg)
+        else:
+            rep.fail("android: package id %s, expected %s" % (pkg, a["package_id"]))
+        if vname == version:
+            rep.ok("android: versionName %s matches %s" % (vname, version))
+        else:
+            rep.fail("android: versionName %s does not match source version %s" % (vname, version))
+        codes[art] = code
+        prev = a.get("previous_version_code")
+        if prev is not None:
+            if code > int(prev):
+                rep.ok("android: versionCode %d is higher than previous %d" % (code, int(prev)))
+            else:
+                rep.fail("android: versionCode %d is not higher than previous %d" % (code, int(prev)))
+        rc, o = run([os.path.join(tools, "apksigner"), "verify", "--print-certs", art], env=env)
+        digs = re.findall(r"certificate SHA-256 digest: ([0-9a-fA-F]+)", o)
+        exp = a["cert_sha256"].replace(":", "").lower()
+        if rc == 0 and digs and all(d.lower() == exp for d in digs):
+            rep.ok("android: APK signature verifies, cert SHA-256 matches %s" % a["cert_sha256"])
+        else:
+            rep.fail("android: APK signing certificate mismatch or bad signature (found %s)" % (", ".join(d.upper() for d in digs) or "none"))
+    for art in [expand(x, version) for x in a.get("aabs", [])]:
+        if not os.path.isfile(art):
+            rep.fail("android: AAB missing %s" % art); continue
+        rc, o = run([os.path.join(java, "bin", "keytool"), "-printcert", "-jarfile", art], env=env)
+        digs = [d.replace(":", "").lower() for d in re.findall(r"SHA256:\s*([0-9A-Fa-f:]{95})", o)]
+        exp = a["cert_sha256"].replace(":", "").lower()
+        if digs and all(d == exp for d in digs):
+            rep.ok("android: AAB signer cert SHA-256 matches")
+        else:
+            rep.fail("android: AAB signer certificate mismatch (found %s)" % (", ".join(d.upper() for d in digs) or "none"))
+    hist = os.path.join(state_dir(m["id"]), "android-version-codes.json")
+    old = json.load(open(hist)) if os.path.isfile(hist) else {}
+    for art, code in codes.items():
+        for v, c in old.items():
+            if v != version and tuple(map(int, re.findall(r"\d+", v))) < tuple(map(int, re.findall(r"\d+", version))) and code <= c:
+                rep.fail("android: versionCode %d for %s is not above recorded %d for %s" % (code, version, c, v))
+        old[version] = code
+    if codes:
+        with open(hist, "w") as f:
+            json.dump(old, f, indent=2)
+
+def companion_checks(m, version, rep):
+    for c in m.get("companions", []):
+        missing = [expand(p, version) for p in c["artifacts"] if not os.path.isfile(expand(p, version))]
+        if missing:
+            rep.fail("%s: missing %s" % (c["rule"], ", ".join(missing)))
+        else:
+            rep.ok("%s: present" % c["rule"])
+
+def do_check(m, quiet=False):
+    pid = m["id"]
+    version = read_version(m)
+    rep = Report("check %s" % pid)
+    if not version:
+        rep.fail("cannot read version from source of truth %s" % m["version"]["file"])
+        version = m.get("fallback_version", "")
+    version_checks(m, version, rep)
+    hashes = artifact_hashes(m, version)
+    check_artifacts(m, version, rep, hashes)
+    edition_checks(m, version, rep)
+    android_checks(m, version, rep)
+    companion_checks(m, version, rep)
+    ss = m.get("secret_scan", {})
+    roots = [expand(r, version) for r in ss.get("roots", [m.get("source", "")])]
+    findings = secret_scan([r for r in roots if r], ss.get("exclude", []), ss.get("allow", []))
+    for p, i, label in findings[:40]:
+        rep.fail("secret scan: %s at %s%s" % (label, p, (":%d" % i) if i else ""))
+    if len(findings) > 40:
+        rep.fail("secret scan: %d more findings not shown" % (len(findings) - 40))
+    if not findings:
+        rep.ok("secret scan clean (%s)" % ", ".join(roots))
+    why_its_free_checks(m, version, rep)
+    signing_key_guard(m, version, rep)
+    for n in m.get("notes", []):
+        rep.info(n)
+    rec = {"gate": "check", "product": pid, "version": version, "passed": rep.passed, "at": now(),
+           "artifacts": hashes, "bind": bind_hash(hashes), "counts": rep.counts(),
+           "failures": [t for l, t in rep.rows if l == "FAIL"], "warnings": [t for l, t in rep.rows if l == "WARN"]}
+    save_gate(pid, "check", rec)
+    if not quiet:
+        rep.show()
+    return rec, rep
+
+# ---------------------------------------------------------------- build / test
+def do_build(m, target=None, force=False):
+    b = m.get("build", {})
+    version = read_version(m)
+    if b.get("mode") == "script" and not force:
+        existing = [a["path"] for a in artifacts_of(m, version) if os.path.exists(a["path"]) and not is_checksum_file(a["path"])]
+        if existing:
+            print("== build %s %s" % (m["id"], version))
+            print("  NOT BUILT: %d existing artifact(s) would be overwritten by the build script (%s). Nothing was run." % (len(existing), b.get("writes", "see manifest")))
+            print("  Use --force only when Richard wants those artifacts rebuilt.")
+            return 2
+    print("== build %s %s" % (m["id"], version))
+    if target and b.get("targets", {}).get(target):
+        b = dict(b, **b["targets"][target])
+    mode = b.get("mode", "none")
+    if b.get("note"):
+        print("  NOTE %s" % b["note"])
+    if mode != "script":
+        print("  NOT BUILT: no reproducible build script is wired for this product (%s)." % mode)
+        return 2
+    cmd = [expand(c, version) for c in b["command"]]
+    machine = b.get("machine", "box")
+    if machine != "box":
+        print("  NOT BUILT HERE: this build runs on %s. %s" % (machine, b.get("how", "")))
+        print("  command: %s" % " ".join(cmd))
+        return 2
+    if b.get("writes"):
+        print("  this build writes: %s" % b["writes"])
+    rc, o = run(cmd, cwd=b.get("cwd"), timeout=b.get("timeout", 3600))
+    print(o[-3000:])
+    print("  build exit code %d -> %s" % (rc, "OK" if rc == 0 else "FAILED"))
+    return rc
+
+def do_test(m):
+    pid = m["id"]
+    version = read_version(m)
+    rep = Report("test %s %s" % (pid, version))
+    suites = m.get("test", {}).get("suites", [])
+    results = []
+    if not suites:
+        rep.fail("no test suite is wired for this product: %s" % m.get("test", {}).get("note", "none found"))
+    for s in suites:
+        cmd = [expand(c, version) for c in s["command"]]
+        if s.get("machine", "box") != "box":
+            rep.warn("suite '%s' runs on %s, not run here" % (s["name"], s["machine"])); continue
+        rc, o = run(cmd, cwd=s.get("cwd"), timeout=s.get("timeout", 3600))
+        tail = "\n".join(o.strip().splitlines()[-int(s.get("tail", 4)):])
+        results.append({"name": s["name"], "exit": rc})
+        if rc == 0:
+            rep.ok("suite '%s' passed (exit 0)\n         %s" % (s["name"], tail.replace("\n", "\n         ")))
+        else:
+            rep.fail("suite '%s' failed (exit %d)\n         %s" % (s["name"], rc, tail.replace("\n", "\n         ")))
+    if m.get("test", {}).get("note") and suites:
+        rep.info(m["test"]["note"])
+    hashes = artifact_hashes(m, version)
+    rec = {"gate": "test", "product": pid, "version": version, "passed": rep.passed, "at": now(), "artifacts": hashes,
+           "bind": bind_hash(hashes), "suites": results, "failures": [t for l, t in rep.rows if l == "FAIL"]}
+    save_gate(pid, "test", rec)
+    rep.show()
+    return rec
+
+# ---------------------------------------------------------------- audit
+def openssl_runtime_checks(rep):
+    rc, o = run(["openssl", "version"])
+    o = o.strip()
+    mm = re.search(r"OpenSSL (\d+)\.(\d+)\.(\d+)", o)
+    if mm and (int(mm.group(1)), int(mm.group(2))) >= (3, 5):
+        rep.ok("audit host OpenSSL %s (3.5+)" % o)
+    else:
+        rep.fail("audit host OpenSSL older than 3.5: %s" % o)
+    rc, g = run(["openssl", "list", "-tls1_3", "-tls-groups"])
+    if "X25519MLKEM768" in g or "x25519mlkem768" in g.lower():
+        rep.ok("audit host supports hybrid post-quantum group X25519MLKEM768")
+    else:
+        rep.fail("audit host does not list X25519MLKEM768")
+
+def shipped_openssl_versions(m, version):
+    """Look for OpenSSL version banners inside artifacts (libssl/libcrypto/_ssl)."""
+    found = {}
+    for a in artifacts_of(m, version):
+        p = a["path"]
+        if not os.path.isfile(p) or p.lower().endswith((".exe", ".msi", ".apk", ".aab", ".img", ".iso", ".deb")):
+            continue
+        try:
+            arc = Archive(p)
+        except Exception:
+            continue
+        try:
+            for n in arc.names():
+                b = os.path.basename(n).lower()
+                if re.search(r"(libssl|libcrypto).*\.(so|dll)|_ssl.*\.pyd|^libssl|^libcrypto", b) or b in ("_ssl.pyd",):
+                    try:
+                        data = arc.read(n)
+                    except Exception:
+                        continue
+                    vs = sorted(set(x.decode() for x in re.findall(rb"OpenSSL (\d+\.\d+\.\d+)", data)))
+                    if vs:
+                        found["%s:%s" % (os.path.basename(p), n)] = vs
+        finally:
+            arc.close()
+    return found
+
+def live_tls(host, rep):
+    rc, o = run(["openssl", "s_client", "-connect", host + ":443", "-servername", host, "-tls1_3", "-groups", "X25519MLKEM768"],
+                input_bytes=b"", timeout=30)
+    grp = re.search(r"(?:Negotiated TLS1\.3 group|Server Temp Key):\s*([^\n,]+)", o)
+    proto = re.search(r"(?:Protocol version|Protocol):\s*(\S+)", o)
+    verify = re.search(r"Verify return code:\s*(\d+) \(([^)]*)\)", o)
+    g = grp.group(1).strip() if grp else "?"
+    if "X25519MLKEM768" in g:
+        rep.ok("live %s negotiates %s (%s)" % (host, g, proto.group(1) if proto else "?"))
+    else:
+        rep.fail("live %s did not negotiate X25519MLKEM768 (got %s)" % (host, g))
+    if verify and verify.group(1) == "0":
+        rep.ok("live %s certificate chain validates cleanly" % host)
+    else:
+        rep.fail("live %s certificate validation: %s" % (host, verify.group(0) if verify else "unknown"))
+    # P-256 CA exposure: walk chain signature algorithms / key types
+    rc, o2 = run(["openssl", "s_client", "-connect", host + ":443", "-servername", host, "-showcerts"], input_bytes=b"", timeout=30)
+    certs = re.findall(r"-----BEGIN CERTIFICATE-----.*?-----END CERTIFICATE-----", o2, re.S)
+    p256 = []
+    for i, c in enumerate(certs):
+        p = subprocess.run(["openssl", "x509", "-noout", "-text"], input=c.encode(), stdout=subprocess.PIPE)
+        t = p.stdout.decode()
+        sig = re.search(r"Signature Algorithm:\s*(\S+)", t)
+        curve = re.search(r"(?:ASN1 OID|NIST CURVE):\s*(\S+)", t)
+        pk = re.search(r"Public Key Algorithm:\s*(\S+)", t)
+        is_ca = "CA:TRUE" in t
+        if is_ca and ((curve and "256" in curve.group(1)) or (sig and "ecdsa-with-SHA256" in sig.group(1))):
+            p256.append("cert#%d %s/%s" % (i, pk.group(1) if pk else "?", sig.group(1) if sig else "?"))
+    if p256:
+        rep.warn("live %s chain has P-256 CA certificate(s): %s (Chrome/Edge/Firefox/Safari P-256 CA cutoff March 15, 2027)" % (host, "; ".join(p256)))
+    else:
+        rep.ok("live %s chain: no P-256 CA certificate exposure (%d certs)" % (host, len(certs)))
+
+def do_audit(m):
+    pid = m["id"]
+    version = read_version(m)
+    rep = Report("audit %s %s" % (pid, version))
+    ss = m.get("secret_scan", {})
+    roots = [expand(r, version) for r in ss.get("roots", [m.get("source", "")]) if r]
+    findings = secret_scan(roots, ss.get("exclude", []), ss.get("allow", []))
+    if findings:
+        for p, i, label in findings[:40]:
+            rep.fail("secret scan: %s at %s%s" % (label, p, (":%d" % i) if i else ""))
+    else:
+        rep.ok("secret scan clean")
+    for d in m.get("audit", {}).get("dependency", []):
+        rc, o = run([expand(c, version) for c in d["command"]], cwd=d.get("cwd"), timeout=600)
+        summ = "\n".join(l for l in o.splitlines() if re.search(r"vulnerabilit|found|No known|total", l, re.I))[:400]
+        if rc == 0:
+            rep.ok("dependency audit '%s': %s" % (d["name"], summ or "exit 0"))
+        elif rc == 127:
+            rep.warn("dependency audit '%s': tool not installed" % d["name"])
+        else:
+            rep.fail("dependency audit '%s' (exit %d): %s" % (d["name"], rc, summ or o[-300:]))
+    ran_hooks = dependency_hooks(m, version, rep)
+    if not m.get("audit", {}).get("dependency") and not ran_hooks:
+        rep.info("dependency audit: %s" % m.get("audit", {}).get("dependency_note", "no dependency manifest / tooling for this product"))
+    signing_key_guard(m, version, rep)
+    openssl_runtime_checks(rep)
+    shipped = shipped_openssl_versions(m, version)
+    for k, vs in shipped.items():
+        old = [v for v in vs if tuple(int(x) for x in v.split(".")[:2]) < (3, 5)]
+        if old and m.get("audit", {}).get("shipped_openssl_warn_only"):
+            rep.warn("shipped TLS library %s: OpenSSL %s (older than 3.5)" % (k, ", ".join(vs)))
+        elif old:
+            rep.fail("shipped TLS library %s: OpenSSL %s (older than 3.5; post-quantum readiness needs 3.5+)" % (k, ", ".join(vs)))
+        else:
+            rep.ok("shipped TLS library %s: OpenSSL %s" % (k, ", ".join(vs)))
+    if not shipped:
+        rep.info("no bundled OpenSSL library found in readable artifacts (runtime TLS comes from the OS/browser/platform)")
+    for h in m.get("audit", {}).get("tls_hosts", []):
+        live_tls(h, rep)
+    for f in m.get("audit", {}).get("prior_reports", []):
+        fp = expand(f, version)
+        rep.info("earlier audit report on file: %s%s" % (fp, "" if os.path.exists(fp) else " (missing)"))
+    for n in m.get("audit", {}).get("notes", []):
+        rep.info(n)
+    hashes = artifact_hashes(m, version)
+    rec = {"gate": "audit", "product": pid, "version": version, "passed": rep.passed, "at": now(), "artifacts": hashes,
+           "bind": bind_hash(hashes), "failures": [t for l, t in rep.rows if l == "FAIL"], "warnings": [t for l, t in rep.rows if l == "WARN"]}
+    save_gate(pid, "audit", rec)
+    rep.show()
+    return rec
+
+# ---------------------------------------------------------------- package
+PAST_TENSE = re.compile(r"\b(was|were|built|added|fixed|released|made|created|updated|changed|improved|removed|shipped|published|introduced|resolved|patched)\b", re.I)
+
+def do_package(m):
+    pid = m["id"]
+    version = read_version(m)
+    d = os.path.join(OUT, pid, version or "unknown")
+    os.makedirs(d, exist_ok=True)
+    hashes = artifact_hashes(m, version)
+    lines = []
+    for p, h in sorted(hashes.items()):
+        if h and not is_checksum_file(p):
+            lines.append("%s  %s" % (h, os.path.basename(p)))
+    with open(os.path.join(d, "SHA256SUMS.release-system"), "w") as f:
+        f.write("\n".join(lines) + "\n")
+    with open(os.path.join(d, "ARTIFACTS.txt"), "w") as f:
+        for p, h in sorted(hashes.items()):
+            f.write("%s  %s  %s\n" % (h or "MISSING", p, "(checksum/signature file, not a download)" if is_checksum_file(p) else ""))
+    gates = {g: load_gate(pid, g) for g in GATES}
+    highlights = [expand(x, version) for x in m.get("release_notes_highlights", [])]
+    notes = ["%s %s" % (m["name"], version), ""]
+    notes.append(expand(m.get("release_notes_intro", "%s %s is ready for review." % (m["name"], version)), version))
+    notes.append("")
+    if highlights:
+        notes.append("What's new")
+        notes += ["- " + h for h in highlights]
+        notes.append("")
+    notes.append("Downloads")
+    for p, h in sorted(hashes.items()):
+        if h and not is_checksum_file(p):
+            notes.append("- %s (SHA-256 %s)" % (os.path.basename(p), h))
+    notes.append("")
+    notes.append("Learn more: https://www.veteranprepper.org")
+    text = "\n".join(notes) + "\n"
+    np = os.path.join(d, "RELEASE-NOTES-DRAFT.md")
+    with open(np, "w") as f:
+        f.write(text)
+    print("== package %s %s" % (pid, version))
+    print("  wrote %s" % d)
+    print("  artifacts referenced in place (nothing copied): %d present, %d missing" % (sum(1 for h in hashes.values() if h), sum(1 for h in hashes.values() if not h)))
+    bad = [(i, l) for i, l in enumerate(text.splitlines(), 1) if PAST_TENSE.search(l)]
+    if bad:
+        for i, l in bad:
+            print("  WARN possible past tense in draft notes line %d: %s" % (i, l))
+    else:
+        print("  draft release notes use present tense (no past-tense words found)")
+    for g, r in gates.items():
+        print("  gate %-5s %s" % (g, gate_status(r, hashes)[0]))
+    return 0
+
+# ---------------------------------------------------------------- publish
+def gate_status(rec, hashes):
+    if rec is None:
+        return ("MISSING", "not run")
+    if rec.get("bind") != bind_hash(hashes):
+        return ("STALE", "artifacts changed since this gate ran at %s" % rec.get("at"))
+    if not rec.get("passed"):
+        return ("FAILED", "failed at %s" % rec.get("at"))
+    return ("PASSED", "passed at %s" % rec.get("at"))
+
+def read_record(path):
+    try:
+        return json.load(open(path))
+    except Exception:
+        return None
+
+def do_publish(m, execute=False):
+    pid = m["id"]
+    version = read_version(m)
+    hashes = artifact_hashes(m, version)
+    bh = bind_hash(hashes)
+    print("== publish %s %s (%s)" % (pid, version, "EXECUTE requested" if execute else "dry run"))
+    blockers = []
+    for g in GATES:
+        st, why = gate_status(load_gate(pid, g), hashes)
+        print("  gate %-5s %-7s %s" % (g, st, why))
+        if st != "PASSED":
+            blockers.append("gate %s is %s" % (g, st))
+    if any(h is None for h in hashes.values() if True) and any(not a.get("optional") and hashes.get(a["path"]) is None for a in artifacts_of(m, version)):
+        blockers.append("a required artifact is missing")
+    mp = os.path.join(MUSE, "%s-%s.json" % (pid, version))
+    muse = read_record(mp)
+    if muse is None:
+        print("  muse        MISSING  no recorded Muse verification (%s)" % mp); blockers.append("Muse verification not recorded")
+    elif muse.get("bind") != bh or muse.get("result") != "pass":
+        print("  muse        STALE/FAILED  record does not match current artifacts or is not a pass"); blockers.append("Muse verification missing, failed or stale")
+    else:
+        print("  muse        PASSED   recorded %s" % muse.get("at"))
+    ap = os.path.join(APPROVALS, "%s-%s.json" % (pid, version))
+    appr = read_record(ap)
+    if appr is None:
+        print("  approval    MISSING  %s" % ap); blockers.append("Richard's approval file is missing")
+    elif appr.get("product") != pid or appr.get("version") != version or appr.get("bind") != bh:
+        print("  approval    MISMATCH  approval does not name this product+version+artifact hashes"); blockers.append("approval file does not match")
+    else:
+        print("  approval    PRESENT  %s" % ap)
+    rule = m.get("why_its_free")
+    if rule and vtuple(version) > vtuple(rule.get("after_version", "")):
+        prep = Report("publish-time")
+        okpage = why_its_free_page_check(m, version, prep)
+        for l, t in prep.rows:
+            print("  %-4s %s" % (l, t))
+        if okpage is False:
+            blockers.append("'Why it's free' page is not live")
+    elif rule:
+        print("  info  'Why it's free' rule applies to versions after %s; not checked for %s" % (rule.get("after_version"), version))
+    print("  artifact set id: %s" % bh[:16])
+    print("  plan:")
+    for ch in m.get("publish", []):
+        kind = ch.get("kind")
+        if kind == "github-release":
+            files = [p for p in hashes if hashes[p]]
+            print("   - GitHub release %s on %s: upload %s" % (expand(ch.get("tag", "v{version}"), version), ch["repo"], ", ".join(os.path.basename(f) for f in files)))
+            if ch.get("note"): print("     note: %s" % ch["note"])
+        elif kind in ("manual", "handoff"):
+            hp = write_handoff(m, version, ch, hashes)
+            print("   - MANUAL %s: no API automation; step-by-step handoff written to %s" % (ch["name"], hp))
+        else:
+            print("   - %s: %s" % (ch.get("name", kind), ch.get("note", "")))
+    if blockers:
+        print("  REFUSED: " + "; ".join(blockers))
+        return 3
+    if not execute:
+        print("  all gates, Muse verification and approval match. Dry run only; nothing published.")
+        return 0
+    if not REAL_PUBLISH_ENABLED:
+        print("  READY but NOT PUBLISHED: real publishing is switched off in this version of the tool. Publish by hand from the plan above.")
+        return 4
+    print("  all gates, Muse verification and approval match. Publishing now.")
+    return publish_execute(m, version, hashes)
+
+def write_handoff(m, version, ch, hashes):
+    d = os.path.join(OUT, m["id"], version or "unknown")
+    os.makedirs(d, exist_ok=True)
+    safe = re.sub(r"[^A-Za-z0-9]+", "-", ch["name"]).strip("-").lower()
+    p = os.path.join(d, "HANDOFF-%s.md" % safe)
+    lines = ["%s %s: %s handoff (manual)" % (m["name"], version, ch["name"]), ""]
+    for i, s in enumerate(ch.get("steps", []), 1):
+        lines.append("%d. %s" % (i, expand(s, version)))
+    lines += ["", "Files (referenced in place):"]
+    for f in ch.get("files", []):
+        fp = expand(f, version)
+        lines.append("- %s  SHA-256 %s" % (fp, hashes.get(fp) or (sha256_file(fp) if os.path.isfile(fp) else "MISSING")))
+    lines += ["", "Nothing is submitted until Richard approves."]
+    with open(p, "w") as fh:
+        fh.write("\n".join(lines) + "\n")
+    return p
+
+def do_record_muse(m, result, note):
+    version = read_version(m)
+    hashes = artifact_hashes(m, version)
+    os.makedirs(MUSE, exist_ok=True)
+    p = os.path.join(MUSE, "%s-%s.json" % (m["id"], version))
+    with open(p, "w") as f:
+        json.dump({"product": m["id"], "version": version, "result": result, "note": note, "at": now(), "artifacts": hashes, "bind": bind_hash(hashes)}, f, indent=2)
+    print("recorded Muse verification: %s (%s) -> %s" % (m["id"], result, p))
+
+# ---------------------------------------------------------------- live versions
+def live_version(m):
+    l = m.get("live")
+    if not l:
+        return "-"
+    try:
+        if l["type"] == "github":
+            req = urllib.request.Request("https://api.github.com/repos/%s/releases?per_page=10" % l["repo"], headers={"User-Agent": "release-system", "Accept": "application/vnd.github+json"})
+            data = json.load(urllib.request.urlopen(req, timeout=20))
+            pre = l.get("tag_prefix", "")
+            for r in data:
+                if r.get("draft"): continue
+                tag = r["tag_name"]
+                if tag.startswith(pre) and (not l.get("tag_contains") or l["tag_contains"] in tag):
+                    return tag[len(pre):] if pre else tag.lstrip("v")
+            return "none"
+        if l["type"] == "http-json":
+            req = urllib.request.Request(l["url"], headers={"User-Agent": "release-system"})
+            d = json.load(urllib.request.urlopen(req, timeout=20))
+            for k in l["key"].split("."):
+                d = d[k]
+            return str(d)
+    except Exception as e:
+        return "unreadable (%s)" % type(e).__name__
+    return "-"
+
+# ---------------------------------------------------------------- status
+def do_status(pids=None):
+    ps = load_products()
+    rows = []
+    for pid, m in ps.items():
+        if pids and pid not in pids: continue
+        version = read_version(m) or "?"
+        hashes = artifact_hashes(m, version)
+        req = [a for a in artifacts_of(m, version) if not a.get("optional")]
+        pres = sum(1 for a in req if hashes.get(a["path"]))
+        gates = []
+        for g in GATES:
+            st = gate_status(load_gate(pid, g), hashes)[0]
+            gates.append("%s:%s" % (g, {"PASSED": "ok", "FAILED": "FAIL", "STALE": "stale", "MISSING": "-"}[st]))
+        rows.append((pid, version, live_version(m), "%d/%d" % (pres, len(req)), " ".join(gates), m.get("release_state", "")))
+    hdr = ("PRODUCT", "SOURCE", "LIVE/GITHUB", "ARTIFACTS", "LAST GATES", "STATE")
+    w = [max(len(str(r[i])) for r in rows + [hdr]) for i in range(6)]
+    fmt = "  ".join("{:<%d}" % x for x in w)
+    print(fmt.format(*hdr))
+    for r in rows:
+        print(fmt.format(*r))
+
+# ---------------------------------------------------------------- keys
+DEFAULT_KEYS = [
+    {"name": "neighborhood-android-upload", "purpose": "The Neighborhood Android upload key (signs APK/AAB)", "type": "pkcs12",
+     "files": ["/workspace/secrets/neighborhood-android/upload.p12", "/workspace/secrets/neighborhood-android/pass.txt", "/workspace/secrets/neighborhood-android/cert.pem"],
+     "alias": "neighborhood"},
+    {"name": "rootvault-license-signing", "purpose": "RootVault license key signing (Ed25519)", "type": "ed25519", "files": ["/workspace/secrets/rootvault-signing-key.pem"]},
+    {"name": "cyberdeck-apt-signing", "purpose": "Cyberdeck OS APT repository signing (GnuPG)", "type": "gpg",
+     "files": ["/home/box/secure/cyberdeck-apt-signing/cyberdeck-apt-signing.private.asc", "/home/box/secure/cyberdeck-apt-signing/revocation-certificate.rev",
+               "/home/box/secure/cyberdeck-apt-signing/cyberdeck-archive-keyring.asc", "/home/box/secure/cyberdeck-apt-signing/FINGERPRINT"]},
+    {"name": "aime-release-signing", "purpose": "AIME release SHA256SUMS signature (Ed25519)", "type": "ed25519", "files": ["/workspace/.aime-release-signing/aime-release.key"]},
+    {"name": "cybervault-signing", "purpose": "CyberVault signing key (Ed25519)", "type": "ed25519", "files": ["/workspace/cybervault/tools/private_signing_key.pem"]},
+]
+
+def key_list():
+    cfg = os.environ.get("RS_KEYS_CONFIG")
+    if cfg:
+        return json.load(open(cfg))
+    return DEFAULT_KEYS
+
+def keys_inventory():
+    print("== signing key inventory (values never shown)")
+    for k in key_list():
+        parts = []
+        for f in k["files"]:
+            if os.path.exists(f):
+                st = os.stat(f)
+                parts.append("%s (mode %o)" % (f, stat.S_IMODE(st.st_mode)))
+            else:
+                parts.append("%s MISSING" % f)
+        print("  %-28s %s" % (k["name"], k["purpose"]))
+        for p in parts:
+            print("      %s" % p)
+        loose = [f for f in k["files"] if os.path.exists(f) and (stat.S_IMODE(os.stat(f).st_mode) & 0o077)]
+        if loose:
+            print("      WARN readable by others: %s" % ", ".join(loose))
+
+def keys_backup():
+    os.makedirs(KEY_BACKUP, mode=0o700, exist_ok=True)
+    os.chmod(KEY_BACKUP, 0o700)
+    bundle = os.path.join(KEY_BACKUP, "signing-keys-backup.tar.gpg")
+    passf = os.path.join(KEY_BACKUP, "passphrase.txt")
+    sheet = os.path.join(KEY_BACKUP, "RECOVERY-SHEET.txt")
+    manifest = os.path.join(KEY_BACKUP, "CONTENTS-SHA256.txt")
+    for p in (bundle, passf, sheet, manifest):
+        if os.path.exists(p):
+            sys.exit("refusing to overwrite existing %s" % p)
+    keys = key_list()
+    old = os.umask(0o077)
+    stage = tempfile.mkdtemp(prefix="rs-keystage-", dir=KEY_BACKUP)
+    try:
+        contents = []
+        for k in keys:
+            for f in k["files"]:
+                if not os.path.isfile(f):
+                    sys.exit("missing key file %s" % f)
+                arc = os.path.join("signing-keys", k["name"], os.path.basename(f))
+                dst = os.path.join(stage, arc)
+                os.makedirs(os.path.dirname(dst), mode=0o700, exist_ok=True)
+                shutil.copyfile(f, dst)
+                contents.append((arc, sha256_file(f), k["name"]))
+        # passphrase: 256 bits, grouped for typing
+        raw = secrets.token_hex(32).upper()
+        phrase = "-".join(raw[i:i + 8] for i in range(0, len(raw), 8))
+        with open(passf, "w") as f:
+            f.write(phrase + "\n")
+        os.chmod(passf, 0o600)
+        with open(os.path.join(stage, "signing-keys", "CONTENTS-SHA256.txt"), "w") as f:
+            for arc, h, n in contents:
+                f.write("%s  %s\n" % (h, arc))
+        tarpath = os.path.join(stage, "bundle.tar")
+        with tarfile.open(tarpath, "w") as t:
+            t.add(os.path.join(stage, "signing-keys"), arcname="signing-keys")
+        rc, o = run(["gpg", "--batch", "--yes", "--pinentry-mode", "loopback", "--passphrase-file", passf, "--symmetric",
+                     "--cipher-algo", "AES256", "--s2k-digest-algo", "SHA512", "--s2k-count", "65011712",
+                     "--no-symkey-cache", "--output", bundle, tarpath])
+        if rc != 0:
+            sys.exit("gpg failed: %s" % o[-300:])
+        os.chmod(bundle, 0o600)
+        with open(manifest, "w") as f:
+            for arc, h, n in contents:
+                f.write("%s  %s\n" % (h, arc))
+        os.chmod(manifest, 0o600)
+        write_sheet(sheet, phrase, bundle, contents, keys)
+        print("bundle: %s" % bundle)
+        print("bundle sha256: %s" % sha256_file(bundle))
+        print("passphrase file: %s (0600)" % passf)
+        print("recovery sheet: %s" % sheet)
+        print("files in bundle: %d" % len(contents))
+    finally:
+        if os.path.basename(stage).startswith("rs-keystage-"):
+            shutil.rmtree(stage)
+        os.umask(old)
+
+def write_sheet(sheet, phrase, bundle, contents, keys):
+    L = []
+    L.append("SIGNING KEY BACKUP - RECOVERY SHEET")
+    L.append("Created %s" % now())
+    L.append("")
+    L.append("KEEP THIS SHEET OFFLINE (printed on paper, or on an encrypted USB kept away from the computer).")
+    L.append("Anyone who has this passphrase and the bundle can sign apps and updates as you.")
+    L.append("")
+    L.append("Bundle file: %s" % os.path.basename(bundle))
+    L.append("Bundle SHA-256: %s" % sha256_file(bundle))
+    L.append("Encryption: GnuPG symmetric AES-256, SHA-512 key derivation.")
+    L.append("")
+    L.append("PASSPHRASE (type it exactly, capital letters and dashes):")
+    L.append("")
+    L.append("    " + phrase)
+    L.append("")
+    L.append("CONTENTS")
+    for k in keys:
+        L.append("  - %s: %s" % (k["name"], k["purpose"]))
+        for arc, h, n in contents:
+            if n == k["name"]:
+                L.append("      %s" % arc)
+    L.append("")
+    L.append("HOW TO RESTORE (Linux, needs gpg and tar)")
+    L.append("  1. Make a private folder:      mkdir -m 700 restore && cd restore")
+    L.append("  2. Decrypt the bundle:         gpg --decrypt --output bundle.tar %s" % os.path.basename(bundle))
+    L.append("     (gpg asks for the passphrase; type the one above)")
+    L.append("  3. Unpack:                     tar -xf bundle.tar")
+    L.append("  4. Check every file:           cd signing-keys && sha256sum -c CONTENTS-SHA256.txt")
+    L.append("     Every line must say OK.")
+    L.append("  5. Put each key back where the product expects it:")
+    L.append("       neighborhood-android-upload  -> /workspace/secrets/neighborhood-android/  (upload.p12, pass.txt, cert.pem)")
+    L.append("       rootvault-license-signing    -> /workspace/secrets/rootvault-signing-key.pem")
+    L.append("       cyberdeck-apt-signing        -> /home/box/secure/cyberdeck-apt-signing/  (or: gpg --import cyberdeck-apt-signing.private.asc)")
+    L.append("       aime-release-signing         -> /workspace/.aime-release-signing/aime-release.key")
+    L.append("       cybervault-signing           -> /workspace/cybervault/tools/private_signing_key.pem")
+    L.append("     Then restrict them:         chmod 600 <each key file>")
+    L.append("  6. Delete the restore folder when done:  cd .. && rm -rf restore")
+    L.append("")
+    with open(sheet, "w") as f:
+        f.write("\n".join(L) + "\n")
+    os.chmod(sheet, 0o600)
+
+def keys_verify_backup():
+    bundle = os.path.join(KEY_BACKUP, "signing-keys-backup.tar.gpg")
+    passf = os.path.join(KEY_BACKUP, "passphrase.txt")
+    if not (os.path.isfile(bundle) and os.path.isfile(passf)):
+        sys.exit("no bundle/passphrase in %s" % KEY_BACKUP)
+    print("== verify-backup")
+    print("  bundle sha256: %s" % sha256_file(bundle))
+    tmp = tempfile.mkdtemp(prefix="rs-restore-", dir="/tmp")
+    os.chmod(tmp, 0o700)
+    ok = True
+    try:
+        tarpath = os.path.join(tmp, "bundle.tar")
+        rc, o = run(["gpg", "--batch", "--yes", "--pinentry-mode", "loopback", "--passphrase-file", passf, "--no-symkey-cache",
+                     "--output", tarpath, "--decrypt", bundle])
+        if rc != 0:
+            print("  FAIL decrypt: %s" % o[-200:]); return 1
+        print("  PASS decrypt with passphrase file")
+        with tarfile.open(tarpath) as t:
+            t.extractall(tmp, filter="data")
+        root = os.path.join(tmp, "signing-keys")
+        keys = key_list()
+        n_ok = 0
+        for k in keys:
+            for f in k["files"]:
+                r = os.path.join(root, k["name"], os.path.basename(f))
+                if os.path.isfile(r) and os.path.isfile(f) and sha256_file(r) == sha256_file(f):
+                    n_ok += 1
+                else:
+                    ok = False; print("  FAIL restored file differs or missing: %s/%s" % (k["name"], os.path.basename(f)))
+        print("  %s %d restored files match the originals byte for byte" % ("PASS" if ok else "FAIL", n_ok))
+        msg = os.path.join(tmp, "throwaway.txt")
+        with open(msg, "w") as f:
+            f.write("release-system restore test %s\n" % now())
+        for k in keys:
+            kd = os.path.join(root, k["name"])
+            if k["type"] == "ed25519":
+                key = os.path.join(kd, os.path.basename(k["files"][0]))
+                sig = msg + "." + k["name"] + ".sig"
+                pub = os.path.join(tmp, k["name"] + ".pub")
+                rc1, _ = run(["openssl", "pkeyutl", "-sign", "-inkey", key, "-rawin", "-in", msg, "-out", sig])
+                run(["openssl", "pkey", "-in", key, "-pubout", "-out", pub])
+                rc2, o2 = run(["openssl", "pkeyutl", "-verify", "-pubin", "-inkey", pub, "-rawin", "-in", msg, "-sigfile", sig])
+                good = rc1 == 0 and rc2 == 0 and "Verified Successfully" in o2
+                # confirm restored key equals original public key
+                o_pub = subprocess.run(["openssl", "pkey", "-in", k["files"][0], "-pubout"], stdout=subprocess.PIPE).stdout
+                r_pub = subprocess.run(["openssl", "pkey", "-in", key, "-pubout"], stdout=subprocess.PIPE).stdout
+                same = o_pub == r_pub and bool(o_pub)
+                print("  %s %s: sign + verify throwaway file with restored Ed25519 key; public key %s original" % ("PASS" if good and same else "FAIL", k["name"], "matches" if same else "DIFFERS from"))
+                ok = ok and good and same
+            elif k["type"] == "pkcs12":
+                java = "/workspace/neighborhood-android/.tools/jdk-21.0.13.1+2/bin"
+                env = dict(os.environ, PATH=java + ":" + os.environ.get("PATH", ""))
+                ks = os.path.join(kd, "upload.p12"); pw = os.path.join(kd, "pass.txt")
+                jar = os.path.join(tmp, "throwaway.jar")
+                with zipfile.ZipFile(jar, "w") as z:
+                    z.writestr("throwaway.txt", open(msg).read())
+                rc1, o1 = run([os.path.join(java, "jarsigner"), "-keystore", ks, "-storetype", "PKCS12", "-storepass:file", pw, "-keypass:file", pw,
+                               "-sigalg", "SHA256withRSA", "-digestalg", "SHA-256", jar, k.get("alias", "neighborhood")], env=env)
+                rc2, o2 = run([os.path.join(java, "jarsigner"), "-verify", jar], env=env)
+                rc3, o3 = run([os.path.join(java, "keytool"), "-printcert", "-jarfile", jar], env=env)
+                digs = [d.replace(":", "").upper() for d in re.findall(r"SHA256:\s*([0-9A-Fa-f:]{95})", o3)]
+                exp = "3B9167E4EFD54AC00B99D8CF71491E6B87621C5AAB57F5B046D058F465AD047D"
+                good = rc1 == 0 and "jar verified" in o2 and digs and all(d == exp for d in digs)
+                print("  %s %s: jarsigner signs a throwaway jar with the restored keystore; verifies; signer cert SHA-256 %s" % ("PASS" if good else "FAIL", k["name"], "matches 3B:91:...:04:7D" if digs and digs[0] == exp else "MISMATCH"))
+                ok = ok and good
+            elif k["type"] == "gpg":
+                gh = os.path.join(tmp, "gnupg"); os.makedirs(gh, mode=0o700)
+                env = dict(os.environ, GNUPGHOME=gh)
+                asc = os.path.join(kd, "cyberdeck-apt-signing.private.asc")
+                rc0, o0 = run(["gpg", "--batch", "--import", asc], env=env)
+                sig = msg + ".gpg"
+                rc1, o1 = run(["gpg", "--batch", "--yes", "--detach-sign", "--output", sig, msg], env=env)
+                rc2, o2 = run(["gpg", "--batch", "--verify", sig, msg], env=env)
+                fpr = ""
+                rc3, o3 = run(["gpg", "--batch", "--with-colons", "--fingerprint"], env=env)
+                fps = [l.split(":")[9] for l in o3.splitlines() if l.startswith("fpr")]
+                good = rc1 == 0 and rc2 == 0 and "Good signature" in o2 or (rc2 == 0 and rc1 == 0)
+                expf = open(os.path.join(kd, "FINGERPRINT")).read().strip().replace(" ", "")
+                match = expf in fps
+                print("  %s %s: gpg sign + verify throwaway file with restored key; fingerprint %s" % ("PASS" if good and match else "FAIL", k["name"], "matches " + expf[-8:] if match else "MISMATCH"))
+                ok = ok and good and match
+    finally:
+        if os.path.basename(tmp).startswith("rs-restore-"):
+            shutil.rmtree(tmp)
+            print("  removed temporary restore dir %s" % tmp)
+    print("  -> %s" % ("PASS" if ok else "FAIL"))
+    return 0 if ok else 1
+
+# ---------------------------------------------------------------- main
+# ---------------------------------------------------------------- 1.0.0: signing-key guard
+KEY_FILE_RE = re.compile(r"(^|/)([^/]*\.pem|[^/]*\.key|[^/]*\.p12|[^/]*\.pfx|[^/]*\.jks|[^/]*\.keystore|id_rsa|id_ed25519|id_ecdsa|\.env|\.env\..*|\.dev\.vars)$", re.I)
+PUBLIC_KEY_OK = re.compile(r"(^|/)([^/]*[-_.]pub\.pem|[^/]*\.pub|[^/]*public[^/]*\.pem|cacert\.pem|cert\.pem|[^/]*[-_.]cert\.pem)$", re.I)
+
+def _is_private_key_file(path):
+    base = os.path.basename(path)
+    if PUBLIC_KEY_OK.search(path) and not re.search(r"private", base, re.I):
+        # a *.pub file is public; still flag it if it holds a private block
+        pass
+    try:
+        if os.path.getsize(path) < 1 << 20:
+            head = open(path, "rb").read(65536)
+            if re.search(rb"-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY-----", head):
+                return True
+            if PUBLIC_KEY_OK.search(path):
+                return False
+    except Exception:
+        pass
+    if PUBLIC_KEY_OK.search(path):
+        return False
+    return bool(KEY_FILE_RE.search(path))
+
+def signing_key_guard(m, version, rep):
+    """Fail when a private key or secret file sits inside the product source tree, its artifacts,
+    or a git checkout that tracks it; also fail when a git checkout does not ignore key files."""
+    g = m.get("key_guard", {})
+    roots = [expand(r, version) for r in g.get("roots", [m.get("source", "")]) if r]
+    allow = g.get("allow", [])
+    problems = 0
+    for root in roots:
+        if not os.path.exists(root):
+            rep.warn("signing-key guard: root missing %s" % root); continue
+        for p in iter_files(root, g.get("exclude", [])):
+            if any(fnmatch.fnmatch(p, a) for a in allow):
+                continue
+            if _is_private_key_file(p):
+                rep.fail("signing-key guard: private key or secret file inside the source tree: %s (move it outside the tree, e.g. /workspace/secrets)" % p)
+                problems += 1
+        # artifacts
+    for a in artifacts_of(m, version):
+        p = a["path"]
+        if not os.path.isfile(p) or p.lower().endswith((".exe", ".msi", ".flatpak", ".iso")):
+            continue
+        try:
+            arc = Archive(p)
+            try:
+                for n in arc.names():
+                    if n.endswith("/"):
+                        continue
+                    if KEY_FILE_RE.search(n) and not PUBLIC_KEY_OK.search(n):
+                        rep.fail("signing-key guard: key or secret file name inside artifact %s: %s" % (os.path.basename(p), n)); problems += 1
+                        continue
+                    if n.lower().endswith((".pem", ".key")) or "key" in os.path.basename(n).lower():
+                        try:
+                            if b"PRIVATE KEY" in arc.read(n)[:65536]:
+                                rep.fail("signing-key guard: private key block inside artifact %s: %s" % (os.path.basename(p), n)); problems += 1
+                        except Exception:
+                            pass
+            finally:
+                arc.close()
+        except Exception:
+            pass
+    # git tracking and ignore rules
+    for root in roots:
+        if not os.path.isdir(root):
+            continue
+        rc, top = run(["git", "-C", root, "rev-parse", "--show-toplevel"])
+        if rc != 0:
+            continue
+        top = top.strip()
+        rc, files = run(["git", "-C", top, "ls-files"])
+        for f in files.splitlines():
+            fp = os.path.join(top, f)
+            if KEY_FILE_RE.search(f) and not PUBLIC_KEY_OK.search(f):
+                rep.fail("signing-key guard: git tracks a key or secret file: %s" % f); problems += 1
+            elif os.path.isfile(fp) and _is_private_key_file(fp):
+                rep.fail("signing-key guard: git tracks a file holding a private key: %s" % f); problems += 1
+        missing = []
+        for probe in ("tools/private_signing_key.pem", "private.key", "signing.key"):
+            rc, _ = run(["git", "-C", top, "check-ignore", "-q", probe])
+            if rc != 0:
+                missing.append(probe)
+        if missing:
+            (rep.fail if g.get("require_gitignore", True) else rep.warn)(
+                "signing-key guard: %s .gitignore does not exclude %s" % (top, ", ".join(missing)))
+            if g.get("require_gitignore", True):
+                problems += 1
+    if problems == 0:
+        rep.ok("signing-key guard: no private keys or secret files inside %s" % ", ".join(roots))
+
+# ---------------------------------------------------------------- 1.0.0: dependency audit hooks
+def _which(name):
+    return shutil.which(name) or (os.path.join(os.path.expanduser("~/go/bin"), name) if os.path.isfile(os.path.join(os.path.expanduser("~/go/bin"), name)) else None)
+
+def dependency_hooks(m, version, rep):
+    """Run ecosystem dependency audits. Manifest 'audit.dependency_hooks' lists hooks; otherwise detect from the source tree.
+    hook: {"ecosystem": "go"|"node"|"python"|"android", "cwd": "..."}"""
+    aud = m.get("audit", {})
+    hooks = aud.get("dependency_hooks")
+    src = m.get("source", "")
+    if hooks is None:
+        hooks = []
+        if src and os.path.isdir(src):
+            if os.path.isfile(os.path.join(src, "go.mod")):
+                hooks.append({"ecosystem": "go", "cwd": src})
+            if os.path.isfile(os.path.join(src, "package-lock.json")) and not aud.get("dependency"):
+                hooks.append({"ecosystem": "node", "cwd": src})
+            if any(os.path.isfile(os.path.join(src, f)) for f in ("requirements.txt", "pyproject.toml", "Pipfile.lock")):
+                hooks.append({"ecosystem": "python", "cwd": src})
+            if any(os.path.isfile(os.path.join(src, f)) for f in ("build.gradle", "build.gradle.kts", "app/build.gradle", "app/build.gradle.kts")):
+                hooks.append({"ecosystem": "android", "cwd": src})
+    ran = 0
+    for h in hooks:
+        eco = h["ecosystem"]
+        cwd = expand(h.get("cwd", src), version)
+        if not os.path.isdir(cwd):
+            rep.warn("dependency hook %s: folder missing %s" % (eco, cwd)); continue
+        ran += 1
+        if eco == "go":
+            tool = _which("govulncheck")
+            if not tool:
+                rep.warn("dependency hook go: govulncheck not installed (go install golang.org/x/vuln/cmd/govulncheck@latest)"); continue
+            rc, o = run([tool, "./..."], cwd=cwd, timeout=900)
+            if rc == 0:
+                rep.ok("dependency hook go (govulncheck): no vulnerabilities called by the code")
+            else:
+                summ = "; ".join(l.strip() for l in o.splitlines() if re.search(r"Vulnerability|vulnerabilit", l))[:400]
+                rep.fail("dependency hook go (govulncheck, exit %d): %s" % (rc, summ or o[-300:]))
+        elif eco == "node":
+            rc, o = run(["npm", "audit", "--audit-level=high", "--json"], cwd=cwd, timeout=600)
+            try:
+                d = json.loads(o[o.index("{"):])
+                v = d.get("metadata", {}).get("vulnerabilities", {})
+                summ = ", ".join("%s %s" % (v[k], k) for k in ("critical", "high", "moderate", "low") if v.get(k)) or "none"
+            except Exception:
+                summ = o[-300:]
+            if rc == 0:
+                rep.ok("dependency hook node (npm audit): %s" % summ)
+            else:
+                rep.fail("dependency hook node (npm audit, exit %d): %s" % (rc, summ))
+        elif eco == "python":
+            tool = _which("pip-audit")
+            req = h.get("requirements") or next((f for f in ("requirements.txt",) if os.path.isfile(os.path.join(cwd, f))), None)
+            if not tool:
+                # fall back to a pinned-requirements check against the PyPI advisory API is not offline; report honestly
+                rep.warn("dependency hook python: pip-audit not installed; Python dependencies not audited automatically"); continue
+            cmd = [tool] + (["-r", req] if req else [])
+            rc, o = run(cmd, cwd=cwd, timeout=900)
+            if rc == 0:
+                rep.ok("dependency hook python (pip-audit): no known vulnerabilities")
+            else:
+                rep.fail("dependency hook python (pip-audit, exit %d): %s" % (rc, o[-300:]))
+        elif eco == "android":
+            lock = [f for f in ("gradle.lockfile", "app/gradle.lockfile") if os.path.isfile(os.path.join(cwd, f))]
+            libs = []
+            for gf in glob.glob(os.path.join(cwd, "**", "build.gradle*"), recursive=True):
+                try:
+                    libs += re.findall(r"(?:implementation|api)\s*\(?\s*['\"]([\w.\-]+:[\w.\-]+:[\w.\-$@+]+)", open(gf, encoding="utf-8", errors="replace").read())
+                except Exception:
+                    pass
+            dyn = [l for l in libs if "+" in l or l.endswith("latest.release")]
+            if dyn:
+                rep.fail("dependency hook android: unpinned dependency versions %s" % ", ".join(dyn))
+            else:
+                rep.ok("dependency hook android: %d declared Gradle dependencies, all pinned%s" % (len(libs), "" if lock else " (no gradle.lockfile)"))
+            tool = _which("osv-scanner")
+            if tool:
+                rc, o = run([tool, "-r", cwd], cwd=cwd, timeout=900)
+                (rep.ok if rc == 0 else rep.fail)("dependency hook android (osv-scanner, exit %d)" % rc)
+        else:
+            rep.warn("dependency hook: unknown ecosystem %s" % eco)
+    return ran
+
+
+# ---------------------------------------------------------------- 1.0.0: unified catalog feed
+CATALOG_SCHEMA = "unified-release-catalog/1"
+CATALOG_TYPES = ("software", "extension", "bot", "os", "mobile", "game")
+CATALOG_PLATFORMS = ("linux", "windows", "android", "browser", "web")
+
+def gh_json(path):
+    rc, o = run(["gh", "api", path], timeout=60)
+    if rc != 0:
+        raise RuntimeError("gh api %s failed: %s" % (path, o.strip()[-300:]))
+    return json.loads(o)
+
+def _release_for(cat):
+    repo = cat["github"]["repo"]
+    tag = cat["github"].get("tag")
+    if tag:
+        return gh_json("repos/%s/releases/tags/%s" % (repo, tag))
+    rels = gh_json("repos/%s/releases?per_page=30" % repo)
+    prefix = cat["github"].get("tag_prefix", "")
+    contains = cat["github"].get("tag_contains")
+    for r in rels:
+        if r.get("draft"):
+            continue
+        if r.get("prerelease") and not cat["github"].get("allow_prerelease"):
+            continue
+        t = r["tag_name"]
+        if t.startswith(prefix) and (not contains or contains in t):
+            return r
+    raise RuntimeError("no matching release on %s" % repo)
+
+def build_catalog(out_path, verify_links=True):
+    """Build release-catalog.json from the 'catalog' block of every product manifest, checked against GitHub."""
+    entries, problems = [], []
+    for pid, m in sorted(load_products().items()):
+        cat = m.get("catalog")
+        if not cat:
+            continue
+        if cat.get("include") is False:
+            continue
+        e = {"id": cat.get("id", pid), "name": cat.get("name", m["name"]), "type": cat["type"],
+             "platforms": cat["platforms"], "version": cat.get("version"),
+             "repo": cat.get("repo"), "homepage": cat.get("homepage"),
+             "download_url": cat.get("download_url"), "install_method": cat.get("install_method"),
+             "update_check": cat.get("update_check", {}), "sha256": None, "artifacts": [],
+             "license": cat.get("license", "Free"), "summary": cat.get("summary", ""),
+             "store": cat.get("store", {})}
+        if e["type"] not in CATALOG_TYPES:
+            problems.append("%s: bad type %s" % (pid, e["type"]))
+        for p in e["platforms"]:
+            if p not in CATALOG_PLATFORMS:
+                problems.append("%s: bad platform %s" % (pid, p))
+        if cat.get("github"):
+            try:
+                rel = _release_for(cat)
+            except Exception as ex:
+                problems.append("%s: %s" % (pid, ex)); entries.append(e); continue
+            tag = rel["tag_name"]
+            ver = cat.get("version")
+            derived = tag
+            for pre in (cat["github"].get("strip_prefixes") or ["v"]):
+                if derived.startswith(pre):
+                    derived = derived[len(pre):]
+            if cat["github"].get("strip_suffix"):
+                derived = derived[: -len(cat["github"]["strip_suffix"])] if derived.endswith(cat["github"]["strip_suffix"]) else derived
+            if ver is None:
+                ver = derived
+            elif ver != derived and not cat["github"].get("version_differs_ok"):
+                problems.append("%s: manifest version %s does not match GitHub tag %s" % (pid, ver, tag))
+            e["version"] = ver
+            e["release_tag"] = tag
+            e["release_url"] = rel["html_url"]
+            e["published_at"] = rel.get("published_at")
+            e["prerelease"] = bool(rel.get("prerelease"))
+            assets = {a["name"]: a for a in rel.get("assets", [])}
+            for a in cat.get("assets", []):
+                ga = assets.get(a["name"])
+                if not ga:
+                    problems.append("%s: asset %s is not on release %s" % (pid, a["name"], tag)); continue
+                digest = (ga.get("digest") or "")
+                sha = digest.split(":", 1)[1] if digest.startswith("sha256:") else None
+                if not sha:
+                    problems.append("%s: GitHub reports no SHA-256 digest for %s" % (pid, a["name"]))
+                e["artifacts"].append({"name": a["name"], "platform": a.get("platform"), "arch": a.get("arch"),
+                                       "format": a.get("format"), "url": ga["browser_download_url"],
+                                       "sha256": sha, "size": ga.get("size")})
+            primary = cat.get("primary_asset")
+            if primary:
+                pa = [x for x in e["artifacts"] if x["name"] == primary]
+                if pa:
+                    e["download_url"] = pa[0]["url"]; e["sha256"] = pa[0]["sha256"]
+                else:
+                    problems.append("%s: primary asset %s missing" % (pid, primary))
+            if not e.get("repo"):
+                e["repo"] = "https://github.com/%s" % cat["github"]["repo"]
+            if not e.get("download_url"):
+                e["download_url"] = rel["html_url"]
+            uc = dict(e["update_check"])
+            uc.setdefault("method", "github-release")
+            uc.setdefault("repo", cat["github"]["repo"])
+            if cat["github"].get("tag_prefix"):
+                uc.setdefault("tag_prefix", cat["github"]["tag_prefix"])
+            uc.setdefault("latest_version", ver)
+            e["update_check"] = uc
+        if cat.get("verify_url") and verify_links:
+            u = cat["verify_url"]
+            try:
+                req = urllib.request.Request(u, headers={"User-Agent": "Mozilla/5.0 unified-release-system"}, method="GET")
+                code = urllib.request.urlopen(req, timeout=25).getcode()
+            except urllib.error.HTTPError as he:
+                code = he.code
+            except Exception as ex:
+                code = type(ex).__name__
+            e["link_checked"] = {"url": u, "status": code, "at": now()}
+            if code != 200:
+                problems.append("%s: %s returned %s" % (pid, u, code))
+        entries.append(e)
+    entries.sort(key=lambda x: (["software", "os", "mobile", "extension", "bot", "game"].index(x["type"]) if x["type"] in CATALOG_TYPES else 9, x["name"].lower()))
+    doc = {"schema": CATALOG_SCHEMA, "generated_at": now(), "publisher": "VeteranPrepper",
+           "why_its_free": WHY_ITS_FREE_URL,
+           "signature": {"algorithm": "Ed25519", "format": "detached 64-byte raw signature in release-catalog.json.sig over the exact bytes of release-catalog.json",
+                         "public_key": "keys/catalog-signing.pub"},
+           "count": len(entries), "products": entries}
+    os.makedirs(os.path.dirname(os.path.abspath(out_path)), exist_ok=True)
+    with open(out_path, "w", encoding="utf-8") as f:
+        json.dump(doc, f, indent=2, ensure_ascii=False)
+        f.write("\n")
+    return doc, problems
+
+def sign_file(path, key=None):
+    key = key or CATALOG_KEY
+    if not os.path.isfile(key):
+        raise RuntimeError("signing key not found at %s (set RS_CATALOG_KEY)" % key)
+    if os.path.realpath(key).startswith(os.path.realpath(HERE) + os.sep):
+        raise RuntimeError("refusing to use a signing key stored inside the repository")
+    sig = path + ".sig"
+    rc, o = run(["openssl", "pkeyutl", "-sign", "-inkey", key, "-rawin", "-in", path, "-out", sig])
+    if rc != 0:
+        raise RuntimeError("signing failed: %s" % o[-300:])
+    os.chmod(sig, 0o644)
+    return sig
+
+def verify_file(path, sig=None, pub=None):
+    sig = sig or path + ".sig"
+    pub = pub or CATALOG_PUB
+    if not (os.path.isfile(path) and os.path.isfile(sig) and os.path.isfile(pub)):
+        return False
+    if os.path.getsize(sig) != 64:
+        return False
+    rc, o = run(["openssl", "pkeyutl", "-verify", "-pubin", "-inkey", pub, "-rawin", "-in", path, "-sigfile", sig])
+    return rc == 0
+
+def validate_catalog(path):
+    problems = []
+    try:
+        d = json.load(open(path, encoding="utf-8"))
+    except Exception as e:
+        return ["catalog is not readable JSON: %s" % e]
+    if d.get("schema") != CATALOG_SCHEMA or not isinstance(d.get("products"), list):
+        problems.append("unsupported schema")
+    ids = set()
+    for e in d.get("products", []):
+        i = e.get("id", "")
+        if not re.match(r"^[a-z0-9][a-z0-9._-]{0,80}$", str(i)):
+            problems.append("bad id %r" % i)
+        if i in ids:
+            problems.append("duplicate id %s" % i)
+        ids.add(i)
+        if e.get("type") not in CATALOG_TYPES:
+            problems.append("%s: bad type" % i)
+        if not e.get("platforms") or any(p not in CATALOG_PLATFORMS for p in e.get("platforms", [])):
+            problems.append("%s: bad platforms" % i)
+        for k in ("repo", "homepage", "download_url"):
+            u = e.get(k)
+            if u and not str(u).startswith("https://"):
+                problems.append("%s: %s is not https" % (i, k))
+        for a in e.get("artifacts", []):
+            if not re.match(r"^[0-9a-f]{64}$", str(a.get("sha256") or "")):
+                problems.append("%s: artifact %s has no valid sha256" % (i, a.get("name")))
+            if not str(a.get("url", "")).startswith("https://github.com/"):
+                problems.append("%s: artifact %s is not a GitHub download" % (i, a.get("name")))
+    if d.get("count") != len(d.get("products", [])):
+        problems.append("count does not match products")
+    return problems
+
+def do_catalog(out_path, sign=True, verify_links=True):
+    doc, problems = build_catalog(out_path, verify_links)
+    print("== catalog: %d products -> %s" % (doc["count"], out_path))
+    for e in doc["products"]:
+        print("  %-10s %-28s %-8s %s" % (e["type"], e["name"], e.get("version") or "-", ", ".join(e["platforms"])))
+    problems += validate_catalog(out_path)
+    if sign and not problems:
+        sig = sign_file(out_path)
+        ok = verify_file(out_path)
+        print("  signed %s; signature verifies with keys/catalog-signing.pub: %s" % (sig, ok))
+        if not ok:
+            problems.append("signature does not verify")
+    for p in problems:
+        print("  FAIL " + p)
+    print("  -> %s" % ("PASS" if not problems else "FAIL"))
+    return 0 if not problems else 1
+
+def do_verify_catalog(path):
+    probs = validate_catalog(path)
+    ok = verify_file(path)
+    print("== verify-catalog %s" % path)
+    print("  signature: %s" % ("valid" if ok else "INVALID or missing"))
+    for p in probs:
+        print("  FAIL " + p)
+    good = ok and not probs
+    print("  -> %s" % ("PASS" if good else "FAIL"))
+    return 0 if good else 1
+
+# ---------------------------------------------------------------- 1.0.0: repository self security scan
+def do_security_scan(root=None):
+    root = root or HERE
+    rep = Report("security-scan %s" % root)
+    findings = secret_scan([root], ["*/.git/*"], [])
+    for p, i, label in findings:
+        if label == "scan root missing":
+            continue
+        rep.fail("%s at %s%s" % (label, p, (":%d" % i) if i else ""))
+    for dp, dns, fns in os.walk(root):
+        if ".git" in dns:
+            dns.remove(".git")
+        dns[:] = [d for d in dns if d != "__pycache__"]
+        for fn in fns:
+            p = os.path.join(dp, fn)
+            if _is_private_key_file(p) and not p.endswith((".pub", ".pyc")):
+                rep.fail("key or secret file in repository: %s" % p)
+    rc, top = run(["git", "-C", root, "rev-parse", "--show-toplevel"])
+    top = top.strip()
+    if rc == 0:
+        rc, files = run(["git", "-C", top, "ls-files"])
+        tracked = files.splitlines()
+        for f in tracked:
+            if (KEY_FILE_RE.search(f) and not f.endswith(".pub")) or f.endswith(".sig.key"):
+                rep.fail("git tracks a key or secret file: %s" % f)
+        gi = os.path.join(top, ".gitignore")
+        txt = open(gi).read() if os.path.isfile(gi) else ""
+        for need in ("*.pem", "*.key"):
+            if need not in txt.split():
+                rep.fail(".gitignore does not list %s" % need)
+        rep.ok("git checkout: %d tracked files checked" % len(tracked))
+    if rep.passed:
+        rep.ok("no private keys, tokens or secrets found")
+    rep.show()
+    return 0 if rep.passed else 1
+
+# ---------------------------------------------------------------- 1.0.0: live publishing
+def _gh_release(repo, tag):
+    rc, o = run(["gh", "api", "repos/%s/releases/tags/%s" % (repo, tag)], timeout=60)
+    if rc != 0:
+        return None
+    return json.loads(o)
+
+def publish_github_release(m, version, ch, hashes):
+    """Create or update the GitHub release, upload the artifacts, then re-download every asset and compare SHA-256."""
+    repo = ch["repo"]
+    tag = expand(ch.get("tag", "v{version}"), version)
+    files = [expand(f, version) for f in ch["files"]] if ch.get("files") else [p for p, h in hashes.items() if h]
+    files = [f for f in files if os.path.isfile(f)]
+    if not files:
+        print("   - GitHub %s %s: FAILED, no files to upload" % (repo, tag)); return False
+    local = {os.path.basename(f): sha256_file(f) for f in files}
+    sums = os.path.join(OUT, m["id"], version, "SHA256SUMS")
+    os.makedirs(os.path.dirname(sums), exist_ok=True)
+    with open(sums, "w") as fh:
+        for n, h in sorted(local.items()):
+            if not is_checksum_file(n):
+                fh.write("%s  %s\n" % (h, n))
+    if ch.get("upload_sha256sums", True) and "SHA256SUMS" not in local:
+        files.append(sums); local["SHA256SUMS"] = sha256_file(sums)
+    notes = os.path.join(OUT, m["id"], version, "RELEASE-NOTES-DRAFT.md")
+    rel = _gh_release(repo, tag)
+    if rel is None:
+        cmd = ["gh", "release", "create", tag, "-R", repo, "--title", ch.get("title", "%s %s" % (m["name"], version))]
+        cmd += ["--notes-file", notes] if os.path.isfile(notes) else ["--notes", "%s %s" % (m["name"], version)]
+        if ch.get("prerelease"):
+            cmd.append("--prerelease")
+        if ch.get("target"):
+            cmd += ["--target", ch["target"]]
+        rc, o = run(cmd, timeout=300)
+        if rc != 0:
+            print("   - GitHub %s %s: FAILED to create release: %s" % (repo, tag, o[-300:])); return False
+        print("   - GitHub %s %s: release created" % (repo, tag))
+    existing = {a["name"] for a in (rel or {}).get("assets", [])}
+    up = [f for f in files if os.path.basename(f) not in existing or ch.get("clobber")]
+    if up:
+        rc, o = run(["gh", "release", "upload", tag, "-R", repo, "--clobber"] + up, timeout=7200)
+        if rc != 0:
+            print("   - GitHub %s %s: FAILED upload: %s" % (repo, tag, o[-300:])); return False
+    ok = True
+    tmp = tempfile.mkdtemp(prefix="rs-verify-")
+    try:
+        rel = _gh_release(repo, tag) or {}
+        remote = {a["name"]: a for a in rel.get("assets", [])}
+        for n, h in sorted(local.items()):
+            if n not in remote:
+                print("     FAIL %s: not on the release after upload" % n); ok = False; continue
+            rc, o = run(["gh", "release", "download", tag, "-R", repo, "-p", n, "-D", tmp, "--clobber"], timeout=7200)
+            got = sha256_file(os.path.join(tmp, n)) if rc == 0 and os.path.isfile(os.path.join(tmp, n)) else None
+            good = got == h
+            ok = ok and good
+            print("     %s %s  %s" % ("OK  " if good else "FAIL", n, got or "download failed"))
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+    print("   - GitHub %s %s: %s" % (repo, tag, "published and verified" if ok else "VERIFICATION FAILED"))
+    return ok
+
+def publish_cloudflare(m, version, ch):
+    """Cloudflare Worker/Pages deploy hook. Runs the manifest's deploy command, then checks the live URL."""
+    cwd = expand(ch.get("cwd", m.get("source", ".")), version)
+    cmd = [expand(c, version) for c in ch.get("command", [])]
+    if not cmd:
+        print("   - Cloudflare %s: no deploy command in manifest" % ch.get("name", "")); return False
+    rc, o = run(cmd, cwd=cwd, timeout=ch.get("timeout", 1800))
+    if rc != 0:
+        print("   - Cloudflare %s: deploy FAILED (exit %d): %s" % (ch.get("name", ""), rc, o[-300:])); return False
+    v = ch.get("verify")
+    if v:
+        try:
+            d = json.load(urllib.request.urlopen(urllib.request.Request(v["url"], headers={"User-Agent": "release-system"}), timeout=30))
+            for k in v.get("key", "version").split("."):
+                d = d[k]
+            good = str(d) == expand(v.get("expect", "{version}"), version)
+            print("   - Cloudflare %s: deployed; live %s reports %s (%s)" % (ch.get("name", ""), v["url"], d, "OK" if good else "MISMATCH"))
+            return good
+        except Exception as e:
+            print("   - Cloudflare %s: deployed but live check failed: %s" % (ch.get("name", ""), type(e).__name__)); return False
+    print("   - Cloudflare %s: deployed" % ch.get("name", "")); return True
+
+def publish_site_stage(m, version, ch):
+    """veteranprepper.org is edited in Blogger by hand: write a staging note with the exact links and hashes."""
+    p = write_handoff(m, version, dict(ch, name=ch.get("name", "veteranprepper.org site update")), artifact_hashes(m, version))
+    print("   - Site %s: staged for Blogger update, handoff %s" % (ch.get("name", ""), p))
+    return True
+
+def publish_catalog_feed(ch):
+    out = ch.get("output", os.path.join(HERE, "catalog", "release-catalog.json"))
+    rc = do_catalog(out, sign=True, verify_links=False)
+    if rc == 0 and ch.get("repo"):
+        tag = ch.get("tag", "catalog-latest")
+        rel = _gh_release(ch["repo"], tag)
+        if rel is None:
+            rc2, o = run(["gh", "release", "create", tag, "-R", ch["repo"], "--title", "Unified release catalog", "--notes",
+                          "Signed unified release catalog for the Cyberdeck App Store. Verify release-catalog.json.sig with keys/catalog-signing.pub.", "--prerelease"])
+            if rc2 != 0:
+                print("   - catalog feed: cannot create %s: %s" % (tag, o[-200:])); return False
+        rc2, o = run(["gh", "release", "upload", tag, "-R", ch["repo"], "--clobber", out, out + ".sig"])
+        if rc2 != 0:
+            print("   - catalog feed upload failed: %s" % o[-200:]); return False
+        tmp = tempfile.mkdtemp(prefix="rs-cat-")
+        try:
+            run(["gh", "release", "download", tag, "-R", ch["repo"], "-D", tmp, "--clobber"])
+            good = verify_file(os.path.join(tmp, os.path.basename(out))) and sha256_file(os.path.join(tmp, os.path.basename(out))) == sha256_file(out)
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+        print("   - catalog feed uploaded to %s %s; re-download verified: %s" % (ch["repo"], tag, good))
+        return good
+    return rc == 0
+
+def publish_execute(m, version, hashes):
+    ok = True
+    for ch in m.get("publish", []):
+        kind = ch.get("kind")
+        if kind == "github-release":
+            ok = publish_github_release(m, version, ch, hashes) and ok
+        elif kind in ("cloudflare-worker", "cloudflare"):
+            ok = publish_cloudflare(m, version, ch) and ok
+        elif kind == "site":
+            ok = publish_site_stage(m, version, ch) and ok
+        elif kind == "catalog":
+            ok = publish_catalog_feed(ch) and ok
+        elif kind in ("manual", "handoff"):
+            print("   - MANUAL %s: handoff only, nothing submitted" % ch.get("name"))
+        else:
+            print("   - %s: no live action" % ch.get("name", kind))
+    if m.get("refresh_catalog_on_publish") and os.path.realpath(PRODUCTS) == os.path.realpath(os.path.join(HERE, "products")):
+        do_catalog(os.path.join(HERE, "catalog", "release-catalog.json"), sign=True, verify_links=False)
+    rec = {"product": m["id"], "version": version, "at": now(), "ok": ok, "bind": bind_hash(hashes)}
+    os.makedirs(state_dir(m["id"]), exist_ok=True)
+    json.dump(rec, open(os.path.join(state_dir(m["id"]), "publish-latest.json"), "w"), indent=2)
+    print("  -> %s" % ("PUBLISHED and verified" if ok else "PUBLISH FAILED or not fully verified"))
+    return 0 if ok else 5
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(prog="release", description="One release system for all VeteranPrepper products")
+    sp = ap.add_subparsers(dest="cmd", required=True)
+    s = sp.add_parser("status"); s.add_argument("product", nargs="?")
+    for c in ("check", "test", "audit", "package"):
+        sp.add_parser(c).add_argument("product")
+    b = sp.add_parser("build"); b.add_argument("product"); b.add_argument("target", nargs="?")
+    b.add_argument("--force", action="store_true", help="allow a build that overwrites existing artifacts")
+    p = sp.add_parser("publish"); p.add_argument("product"); p.add_argument("--execute", action="store_true", help="attempt a real publish (still refuses unless all gates, Muse and approval match)")
+    r = sp.add_parser("record-muse", help="record Muse's verification result for the CURRENT artifact hashes")
+    r.add_argument("product"); r.add_argument("result", choices=["pass", "fail"]); r.add_argument("--note", default="")
+    k = sp.add_parser("keys"); k.add_argument("action", choices=["inventory", "backup", "verify-backup"])
+    sp.add_parser("products")
+    c = sp.add_parser("catalog", help="build and sign the unified release-catalog.json feed")
+    c.add_argument("--output", default=os.path.join(HERE, "catalog", "release-catalog.json")); c.add_argument("--no-sign", action="store_true"); c.add_argument("--no-link-check", action="store_true")
+    v = sp.add_parser("verify-catalog", help="verify the catalog signature and schema")
+    v.add_argument("path", nargs="?", default=os.path.join(HERE, "catalog", "release-catalog.json"))
+    ss = sp.add_parser("security-scan", help="scan this repository for private keys, tokens and secrets")
+    ss.add_argument("root", nargs="?")
+    a = ap.parse_args(argv)
+    if a.cmd == "catalog":
+        return do_catalog(a.output, sign=not a.no_sign, verify_links=not a.no_link_check)
+    if a.cmd == "verify-catalog":
+        return do_verify_catalog(a.path)
+    if a.cmd == "security-scan":
+        return do_security_scan(a.root)
+    if a.cmd == "products":
+        for pid, m in load_products().items():
+            print("%-24s %s" % (pid, m["name"]))
+        return 0
+    if a.cmd == "status":
+        do_status([a.product] if a.product else None); return 0
+    if a.cmd == "keys":
+        if a.action == "inventory": keys_inventory(); return 0
+        if a.action == "backup": keys_backup(); return 0
+        return keys_verify_backup()
+    m = get_product(a.product)
+    if a.cmd == "check":
+        rec, rep = do_check(m); return 0 if rec["passed"] else 1
+    if a.cmd == "build":
+        return do_build(m, a.target, a.force)
+    if a.cmd == "test":
+        return 0 if do_test(m)["passed"] else 1
+    if a.cmd == "audit":
+        return 0 if do_audit(m)["passed"] else 1
+    if a.cmd == "package":
+        return do_package(m)
+    if a.cmd == "publish":
+        return do_publish(m, a.execute)
+    if a.cmd == "record-muse":
+        do_record_muse(m, a.result, a.note); return 0
+
+if __name__ == "__main__":
+    sys.exit(main())

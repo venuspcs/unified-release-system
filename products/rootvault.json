@@ -1,0 +1,200 @@
+{
+  "id": "rootvault",
+  "name": "RootVault",
+  "source": "/workspace/rootvault/app",
+  "version": {
+    "file": "/workspace/rootvault/app/package.json",
+    "kind": "json",
+    "key": "version"
+  },
+  "stale_scan": {
+    "roots": [
+      "/workspace/rootvault/app/electron",
+      "/workspace/rootvault/app/server",
+      "/workspace/rootvault/app/src",
+      "/workspace/rootvault/app/index.html",
+      "/workspace/rootvault/tools"
+    ],
+    "patterns": [
+      "(?:APP_VERSION|appVersion|VERSION)\\s*=\\s*['\"](\\d+\\.\\d+\\.\\d+)['\"]",
+      "RootVault v?(\\d+\\.\\d+\\.\\d+)",
+      "RootVault-(\\d+\\.\\d+\\.\\d+)",
+      "Version (\\d+\\.\\d+\\.\\d+)",
+      "(?:pkg\\.version|authHealth\\.version)\\W+[\\'\"](\\d+\\.\\d+\\.\\d+)"
+    ],
+    "exclude": [
+      "*/node_modules/*"
+    ]
+  },
+  "artifacts": [
+    {
+      "path": "/workspace/rootvault/release-{version}/RootVault-{version}-linux-x86_64.tar.gz",
+      "target": "linux-x86_64"
+    },
+    {
+      "path": "/workspace/rootvault/release-{version}/RootVault-{version}-linux-aarch64.tar.gz",
+      "target": "linux-arm64"
+    },
+    {
+      "path": "/workspace/rootvault/release-{version}/RootVault-{version}-win-x64.msi",
+      "target": "windows-x64"
+    },
+    {
+      "path": "/workspace/rootvault/release-{version}/SHA256SUMS",
+      "target": "checksums"
+    }
+  ],
+  "checksums": [
+    "/workspace/rootvault/release-{version}/SHA256SUMS"
+  ],
+  "required_targets": [
+    "linux-x86_64",
+    "linux-arm64",
+    "windows-x64"
+  ],
+  "edition_rules": [
+    {
+      "name": "RootVault is paid: no Donate (source)",
+      "artifact": "/workspace/rootvault/app/electron",
+      "source_dir": true,
+      "donate": "none"
+    },
+    {
+      "name": "RootVault is paid: no Donate (source UI)",
+      "artifact": "/workspace/rootvault/app/src",
+      "source_dir": true,
+      "donate": "none"
+    },
+    {
+      "name": "RootVault is paid: no Donate (linux x86_64 package)",
+      "artifact": "/workspace/rootvault/release-{version}/RootVault-{version}-linux-x86_64.tar.gz",
+      "files": [
+        "*/resources/app.asar"
+      ],
+      "donate": "none",
+      "version_inside": {
+        "file": "*/resources/app.asar",
+        "regex": "\"version\":\\s*\"{version}\""
+      }
+    }
+  ],
+  "secret_scan": {
+    "roots": [
+      "/workspace/rootvault/app/electron",
+      "/workspace/rootvault/app/server",
+      "/workspace/rootvault/app/src",
+      "/workspace/rootvault/release-{version}"
+    ],
+    "exclude": [
+      "*/node_modules/*"
+    ]
+  },
+  "build": {
+    "mode": "manual",
+    "note": "npm run build plus electron-builder targets exist (package.json), but the packaged 2.2.1 release steps are not captured in one script. check:version points at ../tools/check-stale-version.mjs, which does not exist."
+  },
+  "test": {
+    "suites": [],
+    "note": "tools/verify-all.mjs exists but hardcodes 2.2.0 (lines 62-64, 267-269), so it is not wired; run it by hand after updating."
+  },
+  "audit": {
+    "dependency": [
+      {
+        "name": "npm audit",
+        "command": [
+          "npm",
+          "audit",
+          "--audit-level=high"
+        ],
+        "cwd": "/workspace/rootvault/app"
+      }
+    ],
+    "prior_reports": [
+      "/workspace/rootvault/release-{version}/AUDIT.md"
+    ]
+  },
+  "live": {
+    "type": "github",
+    "repo": "venuspcs/rootvault"
+  },
+  "publish": [
+    {
+      "kind": "github-release",
+      "repo": "venuspcs/rootvault",
+      "tag": "v{version}",
+      "note": "See release-2.2.1/PUBLISH.md: upload the three packages and SHA256SUMS; update README buy links to https://store.veteranprepper.org/buy/rootvault."
+    }
+  ],
+  "release_notes_intro": "RootVault {version} is ready for review.",
+  "release_state": "2.2.1 published on GitHub",
+  "why_its_free": {
+    "after_version": "2.2.1",
+    "editions": [
+      {
+        "kind": "paid",
+        "artifact": "/workspace/rootvault/app/src",
+        "source_dir": true
+      },
+      {
+        "kind": "paid",
+        "artifact": "/workspace/rootvault/release-{version}/RootVault-{version}-linux-x86_64.tar.gz",
+        "files": [
+          "*/resources/app.asar"
+        ],
+        "scan_binary": true
+      }
+    ]
+  },
+  "catalog": {
+    "type": "software",
+    "platforms": [
+      "linux",
+      "windows"
+    ],
+    "version": "2.2.1",
+    "homepage": "https://www.veteranprepper.org/p/social-media-signature.html#rootvault",
+    "github": {
+      "repo": "venuspcs/rootvault"
+    },
+    "assets": [
+      {
+        "name": "RootVault-2.2.1-linux-x86_64.tar.gz",
+        "platform": "linux",
+        "arch": "x86_64",
+        "format": "tar-installer"
+      },
+      {
+        "name": "RootVault-2.2.1-linux-aarch64.tar.gz",
+        "platform": "linux",
+        "arch": "aarch64",
+        "format": "tar-installer"
+      },
+      {
+        "name": "RootVault-2.2.1-cyberdeck-linux-x86_64.tar.gz",
+        "platform": "linux",
+        "arch": "x86_64",
+        "format": "tar-installer"
+      },
+      {
+        "name": "RootVault-2.2.1-cyberdeck-linux-aarch64.tar.gz",
+        "platform": "linux",
+        "arch": "aarch64",
+        "format": "tar-installer"
+      },
+      {
+        "name": "RootVault-2.2.1-win-x64.msi",
+        "platform": "windows",
+        "arch": "x64",
+        "format": "msi"
+      }
+    ],
+    "primary_asset": "RootVault-2.2.1-linux-x86_64.tar.gz",
+    "install_method": "Unpack the archive and run the installer (Linux); run the MSI (Windows)",
+    "license": "7-day free trial, $14.99 lifetime license",
+    "summary": "Offline family tree vault, Ancestry duplicator and AI genealogy researcher.",
+    "store": {
+      "suite": true,
+      "kind": "archive"
+    }
+  }
+}

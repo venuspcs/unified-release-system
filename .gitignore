@@ -1,0 +1,23 @@
+# Private keys and secrets never go in this repository
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+*.keystore
+.env
+.env.*
+.dev.vars
+*private*key*
+*signing*key*
+
+# Local run output
+__pycache__/
+*.pyc
+state/
+out/
+muse/
+approvals/
+local-artifacts/
+!*.pub
+!keys/*.pub

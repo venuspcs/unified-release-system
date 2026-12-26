@@ -1,0 +1,112 @@
+{
+  "id": "neighborhood-web",
+  "name": "The Neighborhood web app",
+  "source": "/workspace/vuc-088/work088",
+  "version": {
+    "file": "/workspace/vuc-088/work088/VERSION",
+    "kind": "text"
+  },
+  "version_equals": [
+    {
+      "file": "/workspace/vuc-088/work088/package.json",
+      "kind": "json",
+      "key": "version"
+    }
+  ],
+  "artifacts": [
+    {
+      "path": "/workspace/vuc-088/deploy_code.js",
+      "target": "deploy-bundle",
+      "version_in_name": false
+    }
+  ],
+  "required_targets": [
+    "deploy-bundle"
+  ],
+  "edition_rules": [
+    {
+      "name": "deploy bundle carries the source version",
+      "artifact": "/workspace/vuc-088/deploy_code.js",
+      "must_contain": [
+        "{version}"
+      ]
+    }
+  ],
+  "secret_scan": {
+    "roots": [
+      "/workspace/vuc-088/work088/src",
+      "/workspace/vuc-088/work088/tools"
+    ],
+    "allow": []
+  },
+  "build": {
+    "mode": "manual",
+    "note": "deploy_code.js is produced from work088 by a build step; no single reproducible script is wired."
+  },
+  "test": {
+    "suites": [],
+    "note": "tests/ holds per-version e2e suites that need a running worker/browser; not wired."
+  },
+  "audit": {
+    "dependency": [
+      {
+        "name": "npm audit",
+        "command": [
+          "npm",
+          "audit",
+          "--audit-level=high"
+        ],
+        "cwd": "/workspace/vuc-088/work088"
+      }
+    ],
+    "tls_hosts": [
+      "theneighborhood.site"
+    ],
+    "prior_reports": []
+  },
+  "live": {
+    "type": "http-json",
+    "url": "https://theneighborhood.site/api/health",
+    "key": "version"
+  },
+  "publish": [
+    {
+      "kind": "manual",
+      "name": "Cloudflare Workers deploy (The Neighborhood)",
+      "files": [
+        "/workspace/vuc-088/deploy_code.js"
+      ],
+      "steps": [
+        "Confirm Muse verification and Richard's approval for this exact deploy_code.js hash.",
+        "Deploy with wrangler from work088 (npm run deploy).",
+        "Check https://theneighborhood.site/api/health shows version {version}."
+      ]
+    }
+  ],
+  "release_state": "0.9.3 live (local 0.8.8 tree is older)",
+  "catalog": {
+    "id": "the-neighborhood-web",
+    "name": "The Neighborhood web app",
+    "type": "mobile",
+    "platforms": [
+      "web",
+      "android"
+    ],
+    "version": "0.9.3",
+    "homepage": "https://theneighborhood.site",
+    "download_url": "https://theneighborhood.site",
+    "install_method": "Open https://theneighborhood.site in a browser, or install it as an app from the browser menu",
+    "update_check": {
+      "method": "http-json",
+      "url": "https://theneighborhood.site/api/health",
+      "key": "version",
+      "latest_version": "0.9.3"
+    },
+    "license": "Free",
+    "summary": "The Neighborhood web app.",
+    "store": {
+      "suite": false,
+      "kind": "link"
+    }
+  }
+}
