@@ -83,7 +83,7 @@
       ]
     }
   ],
-  "release_state": "0.9.3 live (local 0.8.8 tree is older)",
+  "release_state": "1.0.0 live (local 0.8.8 tree is older)",
   "catalog": {
     "id": "the-neighborhood-web",
     "name": "The Neighborhood web app",
@@ -92,7 +92,7 @@
       "web",
       "android"
     ],
-    "version": "0.9.3",
+    "version": "1.0.0",
     "homepage": "https://theneighborhood.site",
     "download_url": "https://theneighborhood.site",
     "install_method": "Open https://theneighborhood.site in a browser, or install it as an app from the browser menu",
@@ -100,7 +100,7 @@
       "method": "http-json",
       "url": "https://theneighborhood.site/api/health",
       "key": "version",
-      "latest_version": "0.9.3"
+      "latest_version": "1.0.0"
     },
     "license": "Free",
     "summary": "The Neighborhood web app.",
