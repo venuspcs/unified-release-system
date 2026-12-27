@@ -1,5 +1,7 @@
 # Unified Release System
 
+> **[💖 Help me keep this free - Sponsor Now →](https://github.com/sponsors/venuspcs)**
+
 The Unified Release System is one command-line tool that checks, tests, audits, packages and publishes every VeteranPrepper release: Linux and Windows software, Cyberdeck OS, Android and web apps, browser extensions and bots. It also builds the signed release feed `release-catalog.json` that the Cyberdeck App Store reads, so the Cyberdeck and Updates views can show everything in the release feed and flag new versions.
 
 It uses Python 3 and the standard library. Live publishing uses the GitHub CLI (`gh`), and signing uses OpenSSL 3.5+.
