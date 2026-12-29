@@ -1,6 +1,6 @@
 {
   "schema": "unified-release-catalog/1",
-  "generated_at": "2026-12-29T03:35:18-06:00",
+  "generated_at": "2026-12-29T15:00:38-06:00",
   "publisher": "VeteranPrepper",
   "why_its_free": "https://www.veteranprepper.org/p/why-its-free.html",
   "signature": {
@@ -8,7 +8,7 @@
     "format": "detached 64-byte raw signature in release-catalog.json.sig over the exact bytes of release-catalog.json",
     "public_key": "keys/catalog-signing.pub"
   },
-  "count": 28,
+  "count": 29,
   "products": [
     {
       "id": "aime",
@@ -126,6 +126,74 @@
       "release_tag": "v1.1.0",
       "release_url": "https://github.com/venuspcs/cyberdeck-app-store/releases/tag/v1.1.0",
       "published_at": "2026-12-29T09:33:52Z",
+      "prerelease": false
+    },
+    {
+      "id": "cyberdeck-password-manager",
+      "name": "Cyberdeck Password Manager",
+      "type": "software",
+      "platforms": [
+        "linux"
+      ],
+      "version": "1.0.0",
+      "repo": "https://github.com/venuspcs/cyberdeck-password-manager",
+      "homepage": "https://github.com/venuspcs/cyberdeck-password-manager",
+      "download_url": "https://github.com/venuspcs/cyberdeck-password-manager/releases/download/v1.0.0/org.cyberdeck.PasswordManager.flatpak",
+      "install_method": "flatpak install --user ./org.cyberdeck.PasswordManager.flatpak (x86_64), or flatpak install --user ./org.cyberdeck.PasswordManager-aarch64.flatpak (ARM64)",
+      "update_check": {
+        "method": "github-release",
+        "repo": "venuspcs/cyberdeck-password-manager",
+        "latest_version": "1.0.0"
+      },
+      "sha256": "1b0b229daa27c2cce6c2e1a5f3377cc62e6e0521a8873c6339c7c51edea92ecb",
+      "artifacts": [
+        {
+          "name": "org.cyberdeck.PasswordManager.flatpak",
+          "platform": "linux",
+          "arch": "x86_64",
+          "format": "flatpak-bundle",
+          "url": "https://github.com/venuspcs/cyberdeck-password-manager/releases/download/v1.0.0/org.cyberdeck.PasswordManager.flatpak",
+          "sha256": "1b0b229daa27c2cce6c2e1a5f3377cc62e6e0521a8873c6339c7c51edea92ecb",
+          "size": 6246648
+        },
+        {
+          "name": "org.cyberdeck.PasswordManager-aarch64.flatpak",
+          "platform": "linux",
+          "arch": "aarch64",
+          "format": "flatpak-bundle",
+          "url": "https://github.com/venuspcs/cyberdeck-password-manager/releases/download/v1.0.0/org.cyberdeck.PasswordManager-aarch64.flatpak",
+          "sha256": "87a32fa14d9857cb495f4e2f153a07bd1f9c2bfd6874d9d8b5e3c518c819c627",
+          "size": 5688824
+        },
+        {
+          "name": "cyberdeck-password-manager_1.0.0_amd64.deb",
+          "platform": "linux",
+          "arch": "amd64",
+          "format": "deb",
+          "url": "https://github.com/venuspcs/cyberdeck-password-manager/releases/download/v1.0.0/cyberdeck-password-manager_1.0.0_amd64.deb",
+          "sha256": "d653ee843e8fa98b30cc18ec4eb755f36d087b30aa11b397aef80e3160d47277",
+          "size": 68082
+        },
+        {
+          "name": "cyberdeck-password-manager_1.0.0_arm64.deb",
+          "platform": "linux",
+          "arch": "arm64",
+          "format": "deb",
+          "url": "https://github.com/venuspcs/cyberdeck-password-manager/releases/download/v1.0.0/cyberdeck-password-manager_1.0.0_arm64.deb",
+          "sha256": "630f3b78f79250275acde5d460d588c9560f3d68819dbdd6969122ea6bf1798f",
+          "size": 68086
+        }
+      ],
+      "license": "Free",
+      "summary": "Free, offline password manager for Linux with a local KDBX 4 vault, Secret Service daemon, browser extension and LAN sync.",
+      "store": {
+        "suite": true,
+        "kind": "flatpak",
+        "flatpak_id": "org.cyberdeck.PasswordManager"
+      },
+      "release_tag": "v1.0.0",
+      "release_url": "https://github.com/venuspcs/cyberdeck-password-manager/releases/tag/v1.0.0",
+      "published_at": "2026-12-29T20:59:30Z",
       "prerelease": false
     },
     {
@@ -747,7 +815,7 @@
       "link_checked": {
         "url": "https://x.ai/bot/yHpOpnKCYx6tHMzx3f532",
         "status": 200,
-        "at": "2026-12-29T03:35:07-06:00"
+        "at": "2026-12-29T15:00:29-06:00"
       }
     },
     {
@@ -778,7 +846,7 @@
       "link_checked": {
         "url": "https://x.ai/bot/JKsT95KRynua4YyATH5s9",
         "status": 200,
-        "at": "2026-12-29T03:35:08-06:00"
+        "at": "2026-12-29T15:00:29-06:00"
       }
     },
     {
@@ -809,7 +877,7 @@
       "link_checked": {
         "url": "https://x.ai/bot/yy7QXqKDYurYyBeGqRJBR",
         "status": 200,
-        "at": "2026-12-29T03:35:08-06:00"
+        "at": "2026-12-29T15:00:29-06:00"
       }
     },
     {
@@ -840,7 +908,7 @@
       "link_checked": {
         "url": "https://x.ai/bot/bq4aupojzcobECOjLvE72",
         "status": 200,
-        "at": "2026-12-29T03:35:08-06:00"
+        "at": "2026-12-29T15:00:29-06:00"
       }
     },
     {
@@ -871,7 +939,7 @@
       "link_checked": {
         "url": "https://x.ai/bot/kLUNPo12JNsf-YBX5mvoC",
         "status": 200,
-        "at": "2026-12-29T03:35:08-06:00"
+        "at": "2026-12-29T15:00:30-06:00"
       }
     },
     {
@@ -902,7 +970,7 @@
       "link_checked": {
         "url": "https://x.ai/bot/cE9CMEzmEuYQ44R6BHe6I",
         "status": 200,
-        "at": "2026-12-29T03:35:09-06:00"
+        "at": "2026-12-29T15:00:30-06:00"
       }
     },
     {
@@ -933,7 +1001,7 @@
       "link_checked": {
         "url": "https://x.ai/bot/pTNOZAFpLvRSIuxxSmO7C",
         "status": 200,
-        "at": "2026-12-29T03:35:09-06:00"
+        "at": "2026-12-29T15:00:30-06:00"
       }
     },
     {
@@ -1006,7 +1074,7 @@
       "link_checked": {
         "url": "https://x.ai/bot/dH5CZQmbJz6h_XJH8trBT",
         "status": 200,
-        "at": "2026-12-29T03:35:09-06:00"
+        "at": "2026-12-29T15:00:31-06:00"
       }
     },
     {
@@ -1079,7 +1147,7 @@
       "link_checked": {
         "url": "https://x.ai/bot/Vg9xr7DaUm4Ugs7BvmmAV",
         "status": 200,
-        "at": "2026-12-29T03:35:10-06:00"
+        "at": "2026-12-29T15:00:31-06:00"
       }
     },
     {
@@ -1110,7 +1178,7 @@
       "link_checked": {
         "url": "https://x.ai/bot/E-QnTP06ULAY9iZzBJXYE",
         "status": 200,
-        "at": "2026-12-29T03:35:10-06:00"
+        "at": "2026-12-29T15:00:32-06:00"
       }
     },
     {
@@ -1141,7 +1209,7 @@
       "link_checked": {
         "url": "https://x.ai/bot/Xa3YvFBzmCfo9EaiBms5L",
         "status": 200,
-        "at": "2026-12-29T03:35:11-06:00"
+        "at": "2026-12-29T15:00:32-06:00"
       }
     },
     {
@@ -1172,7 +1240,7 @@
       "link_checked": {
         "url": "https://x.ai/bot/fdMyvb4eBJvQeFMeiq4Uu",
         "status": 200,
-        "at": "2026-12-29T03:35:11-06:00"
+        "at": "2026-12-29T15:00:32-06:00"
       }
     },
     {
@@ -1203,7 +1271,7 @@
       "link_checked": {
         "url": "https://x.ai/bot/rg_wKvCztPlktXIWnp_pJ",
         "status": 200,
-        "at": "2026-12-29T03:35:11-06:00"
+        "at": "2026-12-29T15:00:32-06:00"
       }
     }
   ]
