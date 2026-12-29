@@ -8,28 +8,28 @@
   },
   "artifacts": [
     {
-      "path": "/workspace/gdrive/projects/release-system/shipped/cybervault-1.0.0/CyberVault-{version}-linux-x86_64.tar.gz",
+      "path": "/workspace/gdrive/projects/release-system/shipped/cybervault-1.1.0/CyberVault-{version}-linux-x86_64.tar.gz",
       "target": "linux-x86_64"
     },
     {
-      "path": "/workspace/gdrive/projects/release-system/shipped/cybervault-1.0.0/CyberVault-{version}-linux-arm64.tar.gz",
+      "path": "/workspace/gdrive/projects/release-system/shipped/cybervault-1.1.0/CyberVault-{version}-linux-arm64.tar.gz",
       "target": "linux-arm64"
     },
     {
-      "path": "/workspace/gdrive/projects/release-system/shipped/cybervault-1.0.0/CyberVault-{version}-windows-x64.zip",
+      "path": "/workspace/gdrive/projects/release-system/shipped/cybervault-1.1.0/CyberVault-{version}-windows-x64.zip",
       "target": "windows-x64"
     },
     {
-      "path": "/workspace/gdrive/projects/release-system/shipped/cybervault-1.0.0/CyberVault-{version}-windows-arm64.zip",
+      "path": "/workspace/gdrive/projects/release-system/shipped/cybervault-1.1.0/CyberVault-{version}-windows-arm64.zip",
       "target": "windows-arm64"
     },
     {
-      "path": "/workspace/gdrive/projects/release-system/shipped/cybervault-1.0.0/SHA256SUMS.txt",
+      "path": "/workspace/gdrive/projects/release-system/shipped/cybervault-1.1.0/SHA256SUMS.txt",
       "target": "checksums"
     }
   ],
   "checksums": [
-    "/workspace/gdrive/projects/release-system/shipped/cybervault-1.0.0/SHA256SUMS.txt"
+    "/workspace/gdrive/projects/release-system/shipped/cybervault-1.1.0/SHA256SUMS.txt"
   ],
   "required_targets": [
     "linux-x86_64",
@@ -52,7 +52,7 @@
     },
     {
       "name": "CyberVault FREE edition (linux x86_64 package): Donate yes, no license gate, no price",
-      "artifact": "/workspace/gdrive/projects/release-system/shipped/cybervault-1.0.0/CyberVault-{version}-linux-x86_64.tar.gz",
+      "artifact": "/workspace/gdrive/projects/release-system/shipped/cybervault-1.1.0/CyberVault-{version}-linux-x86_64.tar.gz",
       "files": [],
       "scan_binary": true,
       "no_license_gate": true,
@@ -65,7 +65,7 @@
     },
     {
       "name": "CyberVault FREE edition (windows x64 package): Donate yes, no license gate, no price",
-      "artifact": "/workspace/gdrive/projects/release-system/shipped/cybervault-1.0.0/CyberVault-{version}-windows-x64.zip",
+      "artifact": "/workspace/gdrive/projects/release-system/shipped/cybervault-1.1.0/CyberVault-{version}-windows-x64.zip",
       "files": [],
       "scan_binary": true,
       "no_license_gate": true,
@@ -128,7 +128,7 @@
       "tag": "v{version}"
     }
   ],
-  "release_state": "1.0.0 published on GitHub",
+  "release_state": "1.1.0 published on GitHub",
   "why_its_free": {
     "after_version": "0.1.1",
     "editions": [
@@ -139,13 +139,13 @@
       },
       {
         "kind": "free",
-        "artifact": "/workspace/gdrive/projects/release-system/shipped/cybervault-1.0.0/CyberVault-{version}-linux-x86_64.tar.gz",
+        "artifact": "/workspace/gdrive/projects/release-system/shipped/cybervault-1.1.0/CyberVault-{version}-linux-x86_64.tar.gz",
         "files": [],
         "scan_binary": true
       },
       {
         "kind": "free",
-        "artifact": "/workspace/gdrive/projects/release-system/shipped/cybervault-1.0.0/CyberVault-{version}-windows-x64.zip",
+        "artifact": "/workspace/gdrive/projects/release-system/shipped/cybervault-1.1.0/CyberVault-{version}-windows-x64.zip",
         "files": [],
         "scan_binary": true
       }
@@ -157,57 +157,57 @@
       "linux",
       "windows"
     ],
-    "version": "1.0.0",
+    "version": "1.1.0",
     "homepage": "https://github.com/venuspcs/cybervault",
     "github": {
       "repo": "venuspcs/cybervault"
     },
     "assets": [
       {
-        "name": "cybervault_1.0.0_amd64.deb",
+        "name": "cybervault_1.1.0_amd64.deb",
         "platform": "linux",
         "arch": "amd64",
         "format": "deb"
       },
       {
-        "name": "CyberVault-1.0.0-linux-x86_64.tar.gz",
+        "name": "CyberVault-1.1.0-linux-x86_64.tar.gz",
         "platform": "linux",
         "arch": "x86_64",
         "format": "tar-installer"
       },
       {
-        "name": "CyberVault-1.0.0-linux-arm64.tar.gz",
+        "name": "CyberVault-1.1.0-linux-arm64.tar.gz",
         "platform": "linux",
         "arch": "arm64",
         "format": "tar-installer"
       },
       {
-        "name": "CyberVault-1.0.0-linux-x86_64-store.tar.gz",
+        "name": "CyberVault-1.1.0-linux-x86_64-store.tar.gz",
         "platform": "linux",
         "arch": "x86_64",
         "format": "tar-installer"
       },
       {
-        "name": "CyberVault-1.0.0-linux-arm64-store.tar.gz",
+        "name": "CyberVault-1.1.0-linux-arm64-store.tar.gz",
         "platform": "linux",
         "arch": "arm64",
         "format": "tar-installer"
       },
       {
-        "name": "CyberVault-1.0.0-windows-x64.zip",
+        "name": "CyberVault-1.1.0-windows-x64.zip",
         "platform": "windows",
         "arch": "x64",
         "format": "zip"
       },
       {
-        "name": "CyberVault-1.0.0-windows-arm64.zip",
+        "name": "CyberVault-1.1.0-windows-arm64.zip",
         "platform": "windows",
         "arch": "arm64",
         "format": "zip"
       }
     ],
-    "primary_asset": "CyberVault-1.0.0-linux-x86_64.tar.gz",
-    "install_method": "sudo apt install ./cybervault_1.0.0_amd64.deb, or unpack the portable archive and run ./launch-cybervault.sh",
+    "primary_asset": "CyberVault-1.1.0-linux-x86_64.tar.gz",
+    "install_method": "sudo apt install ./cybervault_1.1.0_amd64.deb, or unpack the portable archive and run ./launch-cybervault.sh",
     "license": "Free",
     "summary": "Free encrypted backup and restore suite for Linux and Windows.",
     "store": {

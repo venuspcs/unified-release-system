@@ -36,10 +36,6 @@
       "target": "linux-arm64"
     },
     {
-      "path": "/workspace/rootvault/release-{version}/RootVault-{version}-win-x64.msi",
-      "target": "windows-x64"
-    },
-    {
       "path": "/workspace/rootvault/release-{version}/SHA256SUMS",
       "target": "checksums"
     }
@@ -91,7 +87,7 @@
   },
   "build": {
     "mode": "manual",
-    "note": "npm run build plus electron-builder targets exist (package.json), but the packaged 2.2.1 release steps are not captured in one script. check:version points at ../tools/check-stale-version.mjs, which does not exist."
+    "note": "npm run build plus electron-builder targets exist (package.json), but the packaged 2.3.0 release steps are not captured in one script. check:version points at ../tools/check-stale-version.mjs, which does not exist."
   },
   "test": {
     "suites": [],
@@ -122,13 +118,13 @@
       "kind": "github-release",
       "repo": "venuspcs/rootvault",
       "tag": "v{version}",
-      "note": "See release-2.2.1/PUBLISH.md: upload the three packages and SHA256SUMS; update README buy links to https://store.veteranprepper.org/buy/rootvault."
+      "note": "See release-2.3.0/PUBLISH.md: upload the three packages and SHA256SUMS; update README buy links to https://store.veteranprepper.org/buy/rootvault."
     }
   ],
   "release_notes_intro": "RootVault {version} is ready for review.",
-  "release_state": "2.2.1 published on GitHub",
+  "release_state": "2.3.0 published on GitHub",
   "why_its_free": {
-    "after_version": "2.2.1",
+    "after_version": "2.3.0",
     "editions": [
       {
         "kind": "paid",
@@ -151,44 +147,38 @@
       "linux",
       "windows"
     ],
-    "version": "2.2.1",
+    "version": "2.3.0",
     "homepage": "https://www.veteranprepper.org/p/social-media-signature.html#rootvault",
     "github": {
       "repo": "venuspcs/rootvault"
     },
     "assets": [
       {
-        "name": "RootVault-2.2.1-linux-x86_64.tar.gz",
+        "name": "RootVault-2.3.0-linux-x86_64.tar.gz",
         "platform": "linux",
         "arch": "x86_64",
         "format": "tar-installer"
       },
       {
-        "name": "RootVault-2.2.1-linux-aarch64.tar.gz",
+        "name": "RootVault-2.3.0-linux-aarch64.tar.gz",
         "platform": "linux",
         "arch": "aarch64",
         "format": "tar-installer"
       },
       {
-        "name": "RootVault-2.2.1-cyberdeck-linux-x86_64.tar.gz",
+        "name": "RootVault-2.3.0-cyberdeck-linux-x86_64.tar.gz",
         "platform": "linux",
         "arch": "x86_64",
         "format": "tar-installer"
       },
       {
-        "name": "RootVault-2.2.1-cyberdeck-linux-aarch64.tar.gz",
+        "name": "RootVault-2.3.0-cyberdeck-linux-aarch64.tar.gz",
         "platform": "linux",
         "arch": "aarch64",
         "format": "tar-installer"
-      },
-      {
-        "name": "RootVault-2.2.1-win-x64.msi",
-        "platform": "windows",
-        "arch": "x64",
-        "format": "msi"
       }
     ],
-    "primary_asset": "RootVault-2.2.1-linux-x86_64.tar.gz",
+    "primary_asset": "RootVault-2.3.0-linux-x86_64.tar.gz",
     "install_method": "Unpack the archive and run the installer (Linux); run the MSI (Windows)",
     "license": "7-day free trial, $14.99 lifetime license",
     "summary": "Offline family tree vault, Ancestry duplicator and AI genealogy researcher.",

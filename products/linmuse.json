@@ -1,16 +1,16 @@
 {
   "id": "linmuse",
   "name": "LinMuse.ai",
-  "source": "/workspace/linmuse-0.1.0",
+  "source": "/workspace/linmuse-0.2.0",
   "version": {
-    "file": "/workspace/linmuse-0.1.0/src/linmuse/package.json",
+    "file": "/workspace/linmuse-0.2.0/src/linmuse/package.json",
     "kind": "json",
     "key": "version"
   },
-  "fallback_version": "0.1.0",
+  "fallback_version": "0.2.0",
   "secret_scan": {
     "roots": [
-      "/workspace/linmuse-0.1.0"
+      "/workspace/linmuse-0.2.0"
     ]
   },
   "test": {
@@ -28,13 +28,13 @@
       "tag": "v{version}"
     }
   ],
-  "release_state": "0.1.0 published on GitHub",
+  "release_state": "0.2.0 published on GitHub",
   "catalog": {
     "type": "software",
     "platforms": [
       "linux"
     ],
-    "version": "0.1.0",
+    "version": "0.2.0",
     "homepage": "https://github.com/venuspcs/linmuse",
     "github": {
       "repo": "venuspcs/linmuse"

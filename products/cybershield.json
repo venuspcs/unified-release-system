@@ -1,22 +1,22 @@
 {
   "id": "cybershield",
   "name": "CyberShield",
-  "source": "/workspace/cybershield-1.4.1/repo",
+  "source": "/workspace/cybershield-1.5.0/repo",
   "version": {
-    "file": "/workspace/cybershield-1.4.1/repo/cybershield/__init__.py",
+    "file": "/workspace/cybershield-1.5.0/repo/cybershield/__init__.py",
     "kind": "regex",
     "regex": "^VERSION\\s*=\\s*'([^']+)'"
   },
   "version_equals": [
     {
-      "file": "/workspace/cybershield-1.4.1/repo/cybershield/roothelper.py",
+      "file": "/workspace/cybershield-1.5.0/repo/cybershield/roothelper.py",
       "regex": "^HELPER_VERSION\\s*=\\s*'([^']+)'"
     }
   ],
   "stale_scan": {
     "roots": [
-      "/workspace/cybershield-1.4.1/repo/cybershield",
-      "/workspace/cybershield-1.4.1/repo/flatpak"
+      "/workspace/cybershield-1.5.0/repo/cybershield",
+      "/workspace/cybershield-1.5.0/repo/flatpak"
     ],
     "patterns": [
       "VERSION\\s*=\\s*'(\\d+\\.\\d+\\.\\d+)'",
@@ -25,23 +25,11 @@
   },
   "artifacts": [
     {
-      "path": "/workspace/cybershield-1.4.1/dl/CyberShield-{version}-x86_64.flatpak",
+      "path": "/workspace/cybershield-1.5.0/dl/CyberShield-{version}-x86_64.flatpak",
       "target": "linux-x86_64"
     },
     {
-      "path": "/workspace/cybershield-1.4.1/dl/CyberShield-{version}-aarch64.flatpak",
-      "target": "linux-arm64"
-    },
-    {
-      "path": "/workspace/cybershield-1.4.1/dl/CyberShield-{version}-windows-x64-setup.exe",
-      "target": "windows-x64"
-    },
-    {
-      "path": "/workspace/cybershield-1.4.1/dl/CyberShield-{version}-windows-arm64-setup.exe",
-      "target": "windows-arm64"
-    },
-    {
-      "path": "/workspace/cybershield-1.4.1/dl/SHA256SUMS.txt",
+      "path": "/workspace/cybershield-1.5.0/dl/SHA256SUMS.txt",
       "target": "checksums"
     },
     {
@@ -53,10 +41,22 @@
       "path": "/workspace/unified-release-system/local-artifacts/cybershield/CyberShield-1.4.2-arm64-Store.msix",
       "target": "store-windows-arm64",
       "version_in_name": false
+    },
+    {
+      "name": "CyberShield-1.5.0-windows-x64.zip",
+      "platform": "windows",
+      "arch": "x64",
+      "format": "zip"
+    },
+    {
+      "name": "CyberShield-1.5.0-windows-arm64.zip",
+      "platform": "windows",
+      "arch": "arm64",
+      "format": "zip"
     }
   ],
   "checksums": [
-    "/workspace/cybershield-1.4.1/dl/SHA256SUMS.txt"
+    "/workspace/cybershield-1.5.0/dl/SHA256SUMS.txt"
   ],
   "required_targets": [
     "linux-x86_64",
@@ -69,7 +69,7 @@
   "edition_rules": [
     {
       "name": "CyberShield GitHub edition keeps Donate",
-      "artifact": "/workspace/cybershield-1.4.1/repo/cybershield",
+      "artifact": "/workspace/cybershield-1.5.0/repo/cybershield",
       "source_dir": true,
       "files": [
         "gui.py"
@@ -121,7 +121,7 @@
   ],
   "secret_scan": {
     "roots": [
-      "/workspace/cybershield-1.4.1/repo"
+      "/workspace/cybershield-1.5.0/repo"
     ]
   },
   "build": {
@@ -138,7 +138,7 @@
           "unittest",
           "tests.test_141"
         ],
-        "cwd": "/workspace/cybershield-1.4.1/repo",
+        "cwd": "/workspace/cybershield-1.5.0/repo",
         "timeout": 900
       },
       {
@@ -149,7 +149,7 @@
           "unittest",
           "tests.test_security"
         ],
-        "cwd": "/workspace/cybershield-1.4.1/repo",
+        "cwd": "/workspace/cybershield-1.5.0/repo",
         "timeout": 900
       }
     ],
@@ -186,13 +186,13 @@
       ]
     }
   ],
-  "release_state": "1.4.1 GitHub, 1.4.2 Store",
+  "release_state": "1.5.0 GitHub, 1.4.2 Store",
   "why_its_free": {
-    "after_version": "1.4.1",
+    "after_version": "1.5.0",
     "editions": [
       {
         "kind": "free",
-        "artifact": "/workspace/cybershield-1.4.1/repo/cybershield",
+        "artifact": "/workspace/cybershield-1.5.0/repo/cybershield",
         "source_dir": true,
         "files": [
           "*.py"
@@ -220,39 +220,33 @@
       "linux",
       "windows"
     ],
-    "version": "1.4.1",
+    "version": "1.5.0",
     "homepage": "https://www.veteranprepper.org/p/cybershield-10-free-security-for.html",
     "github": {
       "repo": "venuspcs/cybershield"
     },
     "assets": [
       {
-        "name": "CyberShield-1.4.1-x86_64.flatpak",
+        "name": "CyberShield-1.5.0-x86_64.flatpak",
         "platform": "linux",
         "arch": "x86_64",
         "format": "flatpak-bundle"
       },
       {
-        "name": "CyberShield-1.4.1-aarch64.flatpak",
-        "platform": "linux",
-        "arch": "aarch64",
-        "format": "flatpak-bundle"
-      },
-      {
-        "name": "CyberShield-1.4.1-windows-x64-setup.exe",
+        "name": "CyberShield-1.5.0-windows-x64.zip",
         "platform": "windows",
         "arch": "x64",
-        "format": "exe"
+        "format": "zip"
       },
       {
-        "name": "CyberShield-1.4.1-windows-arm64-setup.exe",
+        "name": "CyberShield-1.5.0-windows-arm64.zip",
         "platform": "windows",
         "arch": "arm64",
-        "format": "exe"
+        "format": "zip"
       }
     ],
-    "primary_asset": "CyberShield-1.4.1-x86_64.flatpak",
-    "install_method": "flatpak install --user ./CyberShield-1.4.1-x86_64.flatpak (Linux); run the setup exe (Windows)",
+    "primary_asset": "CyberShield-1.5.0-x86_64.flatpak",
+    "install_method": "flatpak install --user ./CyberShield-1.5.0-x86_64.flatpak (Linux); run the setup exe (Windows)",
     "license": "Free",
     "summary": "Free security app: malware scans, firewall, break-in alerts and rootkit check.",
     "store": {

@@ -8,36 +8,24 @@
       "linux",
       "windows"
     ],
-    "version": "1.0.0",
+    "version": "1.1.0",
     "homepage": "https://www.veteranprepper.org/p/bots.html",
     "github": {
       "repo": "venuspcs/free-ai-bots",
-      "tag": "savings-finder-v1.0.0",
+      "tag": "savings-finder-v1.1.0",
       "strip_prefixes": [
         "savings-finder-v"
       ]
     },
     "assets": [
       {
-        "name": "SavingsFinder-1.0.0-x86_64.flatpak",
+        "name": "SavingsFinder-1.1.0-x86_64.flatpak",
         "platform": "linux",
         "arch": "x86_64",
         "format": "flatpak-bundle"
-      },
-      {
-        "name": "SavingsFinder-Setup-1.0.0-x64.exe",
-        "platform": "windows",
-        "arch": "x64",
-        "format": "exe"
-      },
-      {
-        "name": "SavingsFinder-Setup-1.0.0-arm64.exe",
-        "platform": "windows",
-        "arch": "arm64",
-        "format": "exe"
       }
     ],
-    "primary_asset": "SavingsFinder-1.0.0-x86_64.flatpak",
+    "primary_asset": "SavingsFinder-1.1.0-x86_64.flatpak",
     "install_method": "flatpak install --user the Linux Flatpak, or run the Windows setup exe",
     "update_check": {
       "method": "github-release",

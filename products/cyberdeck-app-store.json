@@ -1,29 +1,71 @@
 {
   "id": "cyberdeck-app-store",
   "name": "Cyberdeck App Store",
-  "source": "/workspace/gdrive/projects/cyberdeck-app-store/release-1.0.2/src",
-  "version": {"file": "/workspace/gdrive/projects/cyberdeck-app-store/release-1.0.2/src/VERSION", "kind": "text"},
-  "secret_scan": {"roots": ["/workspace/gdrive/projects/cyberdeck-app-store/release-1.0.2/src"]},
-  "key_guard": {"roots": ["/workspace/gdrive/projects/cyberdeck-app-store/release-1.0.2/src"]},
-  "test": {"suites": [], "note": "store smoke tests run in the app store build scripts"},
-  "audit": {"dependency_note": "Python standard library only"},
-  "live": {"type": "github", "repo": "venuspcs/cyberdeck-app-store"},
-  "publish": [{"kind": "github-release", "repo": "venuspcs/cyberdeck-app-store", "tag": "v{version}"}],
-  "release_state": "1.0.2 published on GitHub",
+  "source": "/workspace/gdrive/projects/cyberdeck-app-store/release-1.1.0/src",
+  "version": {
+    "file": "/workspace/gdrive/projects/cyberdeck-app-store/release-1.1.0/src/VERSION",
+    "kind": "text"
+  },
+  "secret_scan": {
+    "roots": [
+      "/workspace/gdrive/projects/cyberdeck-app-store/release-1.1.0/src"
+    ]
+  },
+  "key_guard": {
+    "roots": [
+      "/workspace/gdrive/projects/cyberdeck-app-store/release-1.1.0/src"
+    ]
+  },
+  "test": {
+    "suites": [],
+    "note": "store smoke tests run in the app store build scripts"
+  },
+  "audit": {
+    "dependency_note": "Python standard library only"
+  },
+  "live": {
+    "type": "github",
+    "repo": "venuspcs/cyberdeck-app-store"
+  },
+  "publish": [
+    {
+      "kind": "github-release",
+      "repo": "venuspcs/cyberdeck-app-store",
+      "tag": "v{version}"
+    }
+  ],
+  "release_state": "1.1.0 published on GitHub",
   "catalog": {
     "type": "software",
-    "platforms": ["linux"],
-    "version": "1.0.2",
-    "homepage": "https://www.veteranprepper.org/p/cyberdeck-os.html",
-    "github": {"repo": "venuspcs/cyberdeck-app-store"},
-    "assets": [
-      {"name": "cyberdeck-app-store_1.0.2_all.deb", "platform": "linux", "arch": "all", "format": "deb"},
-      {"name": "cyberdeck-app-store-1.0.2-user.tar.gz", "platform": "linux", "arch": "all", "format": "tar-installer"}
+    "platforms": [
+      "linux"
     ],
-    "primary_asset": "cyberdeck-app-store_1.0.2_all.deb",
-    "install_method": "sudo apt install ./cyberdeck-app-store_1.0.2_all.deb",
+    "version": "1.1.0",
+    "homepage": "https://www.veteranprepper.org/p/cyberdeck-os.html",
+    "github": {
+      "repo": "venuspcs/cyberdeck-app-store"
+    },
+    "assets": [
+      {
+        "name": "cyberdeck-app-store_1.1.0_all.deb",
+        "platform": "linux",
+        "arch": "all",
+        "format": "deb"
+      },
+      {
+        "name": "cyberdeck-app-store-1.1.0-user.tar.gz",
+        "platform": "linux",
+        "arch": "all",
+        "format": "tar-installer"
+      }
+    ],
+    "primary_asset": "cyberdeck-app-store_1.1.0_all.deb",
+    "install_method": "sudo apt install ./cyberdeck-app-store_1.1.0_all.deb",
     "license": "Free",
     "summary": "Apps, app updates and system updates for Cyberdeck OS in one place.",
-    "store": {"suite": true, "kind": "deb"}
+    "store": {
+      "suite": true,
+      "kind": "deb"
+    }
   }
 }

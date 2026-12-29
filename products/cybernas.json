@@ -59,7 +59,7 @@
   "audit": {
     "dependency_note": "Python stdlib app",
     "prior_reports": [
-      "/workspace/cybernas-build/security-audit-1.0.0.md"
+      "/workspace/cybernas-build/security-audit-1.1.0.md"
     ]
   },
   "live": {
@@ -73,38 +73,38 @@
       "tag": "v{version}"
     }
   ],
-  "release_state": "1.0.0 published",
+  "release_state": "1.1.0 published",
   "catalog": {
     "type": "software",
     "platforms": [
       "linux"
     ],
-    "version": "1.0.0",
+    "version": "1.1.0",
     "homepage": "https://www.veteranprepper.org/p/cybernas-free-home-server-and-nas-for.html",
     "github": {
       "repo": "venuspcs/cybernas"
     },
     "assets": [
       {
-        "name": "CyberNAS-1.0.0-linux-x86_64.tar.gz",
+        "name": "CyberNAS-1.1.0-linux-x86_64.tar.gz",
         "platform": "linux",
         "arch": "x86_64",
         "format": "tar-installer"
       },
       {
-        "name": "CyberNAS-1.0.0-linux-arm64.tar.gz",
+        "name": "CyberNAS-1.1.0-linux-arm64.tar.gz",
         "platform": "linux",
         "arch": "arm64",
         "format": "tar-installer"
       },
       {
-        "name": "CyberNAS-1.0.0-raspberry-pi-5.tar.gz",
+        "name": "CyberNAS-1.1.0-raspberry-pi-5.tar.gz",
         "platform": "linux",
         "arch": "pi5",
         "format": "tar-installer"
       }
     ],
-    "primary_asset": "CyberNAS-1.0.0-linux-x86_64.tar.gz",
+    "primary_asset": "CyberNAS-1.1.0-linux-x86_64.tar.gz",
     "install_method": "Unpack the archive and run its installer for your user account",
     "license": "Free",
     "summary": "Free home NAS manager for Linux.",
